@@ -1,0 +1,49 @@
+# WarBender Web User Guide
+
+WarBender Web edits supported Warband save fields in your browser. Save files are processed locally. Keep an independent backup and use **Export Save** to create a verified edited copy; the original file is not overwritten.
+
+## 1. Build or open the standalone app
+
+For a release build, run `npm run build` and open the generated `dist/index.html` in Chromium, Firefox, or WebKit. The standalone file bundles the interface and works from `file://` without a server. The development source is modular; end users can use the single HTML file.
+
+## 2. Add a module and save
+
+On the welcome screen, choose the save and, when available, the compiled module text files that belong to it. You can select a module folder when the browser supports it, or select the required files directly. You may add a save first and attach its module later with **Attach / Select Module**. Without tables, the app tries a bounded set of save-derived layouts and opens the raw body only when exactly one interpretation round-trips byte-for-byte. References and game meanings remain unresolved; if the layout is ambiguous, malformed, or exceeds the candidate limit, the exact bytes stay preserved and the save remains opaque until a module is attached. Once attached, the app reads compiled text definitions to build an in-memory module dictionary and a content fingerprint. It does not execute module scripts.
+
+Use the exact module that created the save when available. A Native identity marked `PARTIAL_MATCH`, a `MISMATCH`, or `UNKNOWN` is not proof that semantic edits are safe. When complete module tables are attached, raw record browsing remains available even if semantic profile support is unavailable. Add the save and module to the local browser library, then open that entry. Browser storage may be cleared or evicted, so keep an exported backup outside the library.
+
+## 3. WMMX and module dictionary
+
+WMMX is optional. To add it, use **Select WMMX Metadata (Optional)** after loading a module. Without WMMX, module parsing, dictionary generation and raw editing remain available; typed slot metadata is omitted. The app does not bundle or apply Native WMMX automatically.
+
+Open **Tools → Module Intelligence** to inspect the generated dictionary and module-file analysis. **Export JSON** saves the current dictionary. **Import JSON** loads bounded metadata for inspection and display enrichment; files up to 48 MiB are accepted, with separate depth, node and individual-value limits. The imported dictionary remains inspection-only and does not replace the active parsed module. Imported JSON and label/description overrides do not establish profile identity or enable semantic actions. Override changes have their own session-only Undo/Redo controls and do not alter save history. **Export WMMX** creates supported WMMX metadata and provides a separate loss report for fields WMMX cannot represent. Keep the JSON source if you need dictionary-only information.
+
+In the generated dictionary's **Entities** section, **Open raw** links navigate to the same schema table index in the loaded save when that record exists. This is a raw navigation convenience only; the app does not claim that module and save identities match. Imported inspection-only dictionaries do not provide these links.
+
+The **WMMX** tool can generate XML fragments from supported static integer assignments. It never runs Python code; review reported unsupported expressions and place generated fragments in the right WMMX section yourself.
+
+## 4. Browse and edit
+
+Use Data Explorer search and filters to find records. Open a record to inspect schema fields; **Raw** links from Player pages return to the corresponding record where available. Structured views are convenient summaries, while the raw editor exposes the stored values. A candidate label or reference is not a verified gameplay meaning.
+
+For a supported semantic action, review the before/after preview first. **Apply** changes the in-memory editor session and adds an undoable edit. **Cancel** discards the preview. Use **Undo** and **Redo** to move through applied edits. A preview does not write the save file, and Apply does not export it. Unsupported or incompatible actions remain disabled; do not edit unrelated fields to force a gameplay transition.
+
+## 5. Validate and export
+
+Open **Diagnostics** to inspect parse, compatibility, profile, capability, module coverage, dictionary and validation counts. Module diagnostics also list opcode IDs unresolved by the bundled Warband Module System registry and, per known opcode, the declared arity and observed operand-count distribution. Slot analysis reports counts for supported source-verified destination clobbers and cites their Warband 1.171 header lines; these are static-analysis rules, not engine behavior validation. Unresolved IDs are candidates only: they may come from another game version, an engine extension, malformed input or parser limits, and are not automatically classified as custom opcodes. Arity counts contain no operand values. **Download technical report** is user-initiated. The report omits save field values, save contents, local paths, selected local filenames, and save/library identifiers. The detailed Diagnostics event log can contain its own messages; review it before sharing copied/downloaded log text.
+
+Use **Export Save** when ready. The app validates the edited model, serializes it in a worker, reparses and verifies the output, then downloads a separate file. Keep the original backup. Select the new file as a fresh save if you want to continue editing the exported copy.
+
+## 6. Test an exported save in Warband
+
+Browser parsing and byte-round-trip checks do not prove that Warband will load a save or that a direct field edit reproduces the game's scripts. When testing, keep the original untouched, use a separate exported copy, record the Warband version and module, and note the save file's hash before and after. Load the copy in game, inspect the specific edited result, save again in game, and compare the files. Report unsupported or unexpected behavior with the exact module/version and steps. Until this is done, treat game-side behavior as unverified.
+
+## Supported scope and limitations
+
+- Save parsing, round-trip verification and raw editing cover the documented schema; malformed or unsupported data may be rejected.
+- Native and Big Diff fixtures have parser/round-trip evidence. Warband Cultures, Economy Mod and a compiled NativeCoop release have separate parser/dictionary evidence; NativeCoop JSON was browser-imported in inspection-only mode, but no corresponding save was available. These samples do not mean every mod is supported.
+- WMMX and imported JSON enrich metadata; they do not authorize game actions.
+- Player, character, relationship, kingdom, settlement, army, inventory, enterprise and quest screens expose only the field-level behavior documented in `docs/v2/PARITY_MATRIX.md` and `docs/v2/MASTER_PROGRESS.md`.
+- Tools > Save Comparison compares two locally selected saves in a worker. Load a compiled module first; choose before/after files, optionally set comma-separated namespaces or a slot name/index and Relations only / Inventory only filters, then compare. The preview is bounded to 40 entries; Download JSON exports the full report, including differences outside the selected filters. Comparison does not modify either selected file. The browser report omits their filenames and paths. The CLI remains available for developer workflows and compatibility/hash details.
+- Diplomacy, ownership transfer, army lifecycle, enterprise lifecycle, inventory capacity/amount creation, family/quest transitions and broader character rules remain unavailable where evidence is incomplete.
+- No Warband executable is available in the project environment; game-runtime validation remains open.

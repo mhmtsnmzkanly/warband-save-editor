@@ -1,0 +1,7 @@
+# WP-06.5 — NPC Equipment & Companion Management
+
+**Status: DONE_WITH_LIMITATIONS (research/decision).** The Troop schema conditionally contains `inventory` and `renamed` based on `dont_load_regular_troop_inventories` and the Native hero bit; when the module setting disables regular troop inventories, the parser retains the complete equipment/inventory record for hero records. However, the current `createInventoryResolver()` and all `inventory.*` actions resolve `trp_player` explicitly. Their capability evidence includes `symbol:troops:trp_player`, `symbol:parties:p_main_party` and the player-main-party structure. The inventory action suite verifies only player paths.
+
+Character Resolver candidates and hero flags are not sufficient proof that a save inventory belongs to a currently managed companion, nor do they prove that NPC equipment writes share all player-facing eligibility (especially parties, inactive NPCs and companion departure). Therefore this package does not redirect player actions to arbitrary troop indices. Existing player inventory/equipment remains supported; NPC equipment management stays unavailable through semantic UI and actions. Raw troop record navigation remains available.
+
+To reopen NPC management, add campaign fixtures for active companion and non-companion hero inventories, departure/rejoin, item equip/unequip and inventory updates, then test direct record scope and export in the game. OE-06 and OE-10 remain open. No gameplay-equivalent companion lifecycle is claimed.

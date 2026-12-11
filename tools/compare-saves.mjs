@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+import { createHash } from "node:crypto";
+import { readFile, readdir, realpath, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseModule, REQUIRED_MODULE_FILES } from "../src/js/module.js";
+import { parseSavedGame, validateSaveFileSize } from "../src/js/save.js";
+import { gameProfileRegistry } from "../src/js/game/profiles/index.js";
+import { compareSaveModels, encodeValue, matchesFilters } from "../src/js/save-comparison.js";
+export { compareSaveModels } from "../src/js/save-comparison.js";
+
+
+export async function loadComparisonInputs({ beforePath, afterPath, modulePath, metadataPath = null }) {
+  const moduleDirectory = path.resolve(modulePath);
+  const moduleFiles = new Map();
+  for (const name of REQUIRED_MODULE_FILES) {
+    const fullPath = path.join(moduleDirectory, name);
+    try { moduleFiles.set(name, await readFile(fullPath, "utf8")); }
+    catch (error) { if (error.code !== "ENOENT") throw error; }
+  }
+  let metadataText = null;
+  if (metadataPath) metadataText = await readFile(metadataPath, "utf8");
+  else {
+    const metadataCandidates = (await readdir(moduleDirectory)).filter((name) => name.toLowerCase().endsWith(".wmmx"));
+    if (metadataCandidates.length > 1) throw new Error("More than one WMMX file is present; choose one explicitly with --metadata.");
+    if (metadataCandidates.length === 1) metadataText = await readFile(path.join(moduleDirectory, metadataCandidates[0]), "utf8");
+  }
+  const parsedModule = parseModule(moduleFiles, { metadataText });
+  if (!parsedModule.ok) throw new Error(`Compiled module is missing required tables: ${parsedModule.missing.join(", ")}`);
+  const beforeBuffer = await readFile(beforePath), afterBuffer = await readFile(afterPath);
+  validateSaveFileSize(beforeBuffer.byteLength); validateSaveFileSize(afterBuffer.byteLength);
+  const beforeBytes = new Uint8Array(beforeBuffer);
+  const afterBytes = new Uint8Array(afterBuffer);
+  const beforeHash = createHash("sha256").update(beforeBytes).digest("hex");
+  const afterHash = createHash("sha256").update(afterBytes).digest("hex");
+  const beforeParsed = parseSavedGame(beforeBytes, parsedModule.module);
+  const afterParsed = parseSavedGame(afterBytes, parsedModule.module);
+  const beforeProfile = gameProfileRegistry.evaluate({ profileId: "native", game: beforeParsed.game, module: parsedModule.module, metadata: parsedModule.module.metadata });
+  const afterProfile = gameProfileRegistry.evaluate({ profileId: "native", game: afterParsed.game, module: parsedModule.module, metadata: parsedModule.module.metadata });
+  const comparison = compareSaveModels({ beforeGame: beforeParsed.game, afterGame: afterParsed.game, module: parsedModule.module, beforeProfile, afterProfile });
+  const afterReadBeforeHash = createHash("sha256").update(await readFile(beforePath)).digest("hex");
+  const afterReadAfterHash = createHash("sha256").update(await readFile(afterPath)).digest("hex");
+  if (beforeHash !== afterReadBeforeHash || afterHash !== afterReadAfterHash) throw new Error("A source save changed while comparison was running; refusing to report an unstable result.");
+  return {
+    ...comparison,
+    sources: {
+      before: { path: path.resolve(beforePath), bytes: beforeBytes.byteLength, sha256: beforeHash, header: encodeValue(beforeParsed.game.header) },
+      after: { path: path.resolve(afterPath), bytes: afterBytes.byteLength, sha256: afterHash, header: encodeValue(afterParsed.game.header) },
+      modulePath: moduleDirectory,
+      moduleName: parsedModule.module.settings?.module_name ?? null,
+      moduleCounts: Object.fromEntries(Object.entries(parsedModule.module.entities).map(([name, rows]) => [name, rows.length]).concat([["variables", parsedModule.module.variables.length]])),
+      idFingerprints: Object.fromEntries(Object.entries(parsedModule.module.entities).map(([name, rows]) => [name, createHash("sha256").update(rows.map((row) => row.id).join("\n")).digest("hex")]).concat([["variables", createHash("sha256").update(parsedModule.module.variables.map((row) => row.id).join("\n")).digest("hex")]])),
+    },
+  };
+}
+
+function parseArguments(argv) {
+  const args = {};
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (!token.startsWith("--")) throw new Error(`Unexpected argument '${token}'.`);
+    const key = token.slice(2);
+    if (["relations-only", "inventory-only", "troop-only", "faction-only", "party-only"].includes(key)) args[key.replaceAll("-", "")] = true;
+    else {
+      const value = argv[++index];
+      if (!value || value.startsWith("--")) throw new Error(`Option --${key} requires a value.`);
+      args[key.replaceAll("-", "")] = value;
+    }
+  }
+  for (const required of ["before", "after", "module"]) if (!args[required]) throw new Error(`Missing required --${required} path.`);
+  return args;
+}
+
+async function main(argv) {
+  const args = parseArguments(argv);
+  const beforePath = path.resolve(args.before), afterPath = path.resolve(args.after), modulePath = path.resolve(args.module);
+  const report = await loadComparisonInputs({ beforePath, afterPath, modulePath, metadataPath: args.metadata ? path.resolve(args.metadata) : null });
+  const filters = {
+    ...(args.only ? { only: args.only } : {}), ...(args.troop ? { troop: args.troop } : {}),
+    ...(args.kingdom ? { kingdom: args.kingdom } : {}), ...(args.slot ? { slot: args.slot } : {}),
+    ...(args.variable ? { variable: args.variable } : {}), relationsOnly: Boolean(args.relationsonly), inventoryOnly: Boolean(args.inventoryonly),
+    troopOnly: Boolean(args.trooponly), factionOnly: Boolean(args.factiononly), partyOnly: Boolean(args.partyonly),
+  };
+  for (const key of Object.keys(filters)) if (filters[key] === false || filters[key] === undefined) delete filters[key];
+  if (Object.keys(filters).length) {
+    const filtered = report.differences.filter((difference) => matchesFilters(difference, filters, {}));
+    report.filters = filters;
+    report.counts.filteredDifferences = filtered.length;
+    report.filteredDifferences = filtered;
+  }
+  const serialized = `${JSON.stringify(report, null, 2)}\n`;
+  if (args.output) {
+    const outputPath = path.resolve(args.output);
+    const sourcePaths = [beforePath, afterPath, ...(await Promise.all([beforePath, afterPath].map(async (file) => realpath(file))))];
+    const outputReal = await realpath(path.dirname(outputPath)).then((dir) => path.join(dir, path.basename(outputPath)));
+    if (sourcePaths.some((source) => path.resolve(source) === outputReal)) throw new Error("Output path must not overwrite either source save.");
+    await writeFile(outputPath, serialized, { encoding: "utf8", flag: "wx" });
+    process.stdout.write(`Wrote ${report.counts.allDifferences} differences to ${outputPath}\n`);
+  } else process.stdout.write(serialized);
+}
+
+const invokedPath = process.argv[1] ? pathToFileURL(path.resolve(process.argv[1])).href : "";
+if (invokedPath === import.meta.url) {
+  main(process.argv.slice(2)).catch((error) => {
+    process.stderr.write(`compare-saves: ${error.message}\n`);
+    process.exitCode = 1;
+  });
+}

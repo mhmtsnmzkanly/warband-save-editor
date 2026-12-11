@@ -1,0 +1,5 @@
+# WP-08.3 — Relationship & Political Evidence Revisit
+
+**Status: DONE_WITH_LIMITATIONS (review).** Rechecked open relationship/political findings against current resolver/action tests and evidence register. Direct character/faction relations retain directional/raw semantics and their distinct numeric constraints; honor/effective relation arithmetic remains unverified and does not trigger implicit honor changes. Settlement castle relation remains disabled. Spouse/betrothed cross-links and marriage transitions are not inferred from isolated slots. Kingdom membership, player allegiance, ruler/marshal changes, fief transfers, faction creation, war/peace/truce, companion promotion and lord transfer remain closed because the source write sets and real campaign transition/control pairs are incomplete.
+
+Existing direct pair relations, player base relation, settlement town/village relation and supported character fields keep their specific field-level capabilities; this review does not broaden them. See OE-01/02/03/07/09/10 and prior evidence docs 12, 64–70, 74–75. No new transition action or gameplay-equivalent claim was added.

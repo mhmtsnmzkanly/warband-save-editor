@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { EditorSession } from "../src/js/editor.js";
+import { decodeModuleText, parseModule, REQUIRED_MODULE_FILES } from "../src/js/module.js";
+import { allRecordSchemas, savedGameSchema } from "../src/js/records.js";
+import { serializeSavedGame, verifySaveRoundTrip } from "../src/js/save.js";
+import { gameProfileRegistry } from "../src/js/game/profiles/index.js";
+import { createResolverContext } from "../src/js/game/resolvers/context.js";
+import { createGameActionRegistry } from "../src/js/game/actions/registry.js";
+import { createActionPlan } from "../src/js/game/actions/planner.js";
+import { executeActionPlan } from "../src/js/game/actions/executor.js";
+import { registerPartyStackActions } from "../src/js/game/actions/party-stacks.js";
+
+const dir = "tests/fixtures/native_sav_and_module";
+const bytes = new Uint8Array(await readFile(`${dir}/sg00.sav`));
+const metadata = await readFile("tests/fixtures/native_sav_and_module/Native.wmmx", "utf8");
+const decoded = await Promise.all(REQUIRED_MODULE_FILES.map(async (name) => decodeModuleText(name, await readFile(`${dir}/${name}`))));
+const module = parseModule(new Map(REQUIRED_MODULE_FILES.map((name, i) => [name, decoded[i]])), { metadataText: metadata }).module;
+const original = verifySaveRoundTrip(bytes, module).parsed.game;
+const setup = (game = structuredClone(original), activeModule = module) => {
+  const evaluation = gameProfileRegistry.evaluate({ profileId: "native", game, module: activeModule, metadata: activeModule.metadata });
+  const context = createResolverContext({ game, module: activeModule, metadata: activeModule.metadata, profileEvaluation: evaluation });
+  const editor = new EditorSession({ game, schema: savedGameSchema, schemas: allRecordSchemas, module: activeModule });
+  const actions = registerPartyStackActions(createGameActionRegistry());
+  return { game, evaluation, context, editor, actions, module: activeModule };
+};
+const findStack = (env) => {
+  for (let party = 0; party < env.game.parties.items.length; party += 1) {
+    const row = env.game.parties.items[party];
+    if (!row.present) continue;
+    for (let stack = 0; stack < (row.stacks ?? []).length; stack += 1) {
+      const troopIndex = Number(row.stacks[stack].troop_id);
+      const troop = env.module.entities.troops[troopIndex];
+      if (troop?.id && !(Number(troop.flags) & 16)) return { party, stack, troopIndex };
+    }
+  }
+  throw new Error("Fixture has no existing non-hero party stack.");
+};
+const plan = (env, actionId, params) => createActionPlan(env.actions, { actionId, params, context: env.context, editor: env.editor, profileEvaluation: env.evaluation });
+const apply = (env, candidate) => executeActionPlan({ plan: candidate, registry: env.actions, editor: env.editor, context: env.context, profileEvaluation: env.evaluation });
+
+test("existing non-hero stack count edit changes one field and round-trips with undo/redo", () => {
+  const env = setup(), target = findStack(env), path = ["parties", "items", target.party, "stacks", target.stack, "num_troops"];
+  const before = serializeSavedGame(env.game, env.module), value = env.editor.get(path);
+  const candidate = plan(env, "party.stack.setCount", { party: target.party, stack: target.stack, value: value + 1 });
+  assert.equal(candidate.applicable, true);
+  assert.equal(candidate.changes.length, 1);
+  assert.deepEqual(candidate.changes[0].path.map(String), path.map(String));
+  apply(env, candidate);
+  const after = serializeSavedGame(env.game, env.module);
+  assert.equal(verifySaveRoundTrip(after, env.module).equal, true);
+  assert.equal(env.editor.get(path), value + 1);
+  assert.equal(env.editor.undo(), true);
+  assert.deepEqual(serializeSavedGame(env.game, env.module), before);
+  assert.equal(env.editor.redo(), true);
+  assert.deepEqual(serializeSavedGame(env.game, env.module), after);
+});
+
+test("stack wounded writes stay within total and hero count edits remain blocked", () => {
+  const env = setup(), target = findStack(env), row = env.game.parties.items[target.party].stacks[target.stack];
+  assert.equal(plan(env, "party.stack.setWounded", { party: target.party, stack: target.stack, value: row.num_troops + 1 }).applicable, false);
+  assert.equal(plan(env, "party.stack.setCount", { party: target.party, stack: target.stack, value: -1 }).applicable, false);
+  const heroStack = env.game.parties.items.flatMap((party, partyIndex) => (party.present ? (party.stacks ?? []).map((stack, stackIndex) => ({ partyIndex, stackIndex, stack })) : [])).find(({ stack }) => Number(env.module.entities.troops[Number(stack.troop_id)]?.flags) & 16);
+  if (heroStack) assert.equal(plan(env, "party.stack.setCount", { party: heroStack.partyIndex, stack: heroStack.stackIndex, value: heroStack.stack.num_troops + 1 }).applicable, false);
+});
+
+test("absent parties and module mismatch cannot produce stack edits", async () => {
+  const env = setup();
+  const absent = env.game.parties.items.findIndex((row) => !row.present);
+  assert.equal(plan(env, "party.stack.setCount", { party: absent, stack: 0, value: 1 }).applicable, false);
+  const bigBytes = new Uint8Array(await readFile("tests/fixtures/sg00-big-diff-module.sav"));
+  const bigTexts = await Promise.all(REQUIRED_MODULE_FILES.map(async (name) => decodeModuleText(name, await readFile(`big-diff-module/${name}`))));
+  const bigModule = parseModule(new Map(REQUIRED_MODULE_FILES.map((name, i) => [name, bigTexts[i]]))).module;
+  const bigGame = verifySaveRoundTrip(bigBytes, bigModule).parsed.game;
+  const mismatch = setup(bigGame, bigModule), target = findStack(mismatch);
+  assert.equal(plan(mismatch, "party.stack.setCount", { party: target.party, stack: target.stack, value: 1 }).applicable, false);
+});

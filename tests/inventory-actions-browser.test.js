@@ -1,0 +1,119 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { pathToFileURL } from "node:url";
+import { resolve, join } from "node:path";
+import { readFile, mkdir } from "node:fs/promises";
+import { REQUIRED_MODULE_FILES, decodeModuleText, parseModule } from "../src/js/module.js";
+import { parseSavedGame } from "../src/js/save.js";
+
+const nativeDir = resolve("tests/fixtures/native_sav_and_module");
+const savePath = join(nativeDir, "sg00.sav");
+const bigDiffDir = resolve("big-diff-module");
+const bigDiffSave = resolve("tests/fixtures/sg00-big-diff-module.sav");
+const screenshots = resolve("docs/v2/screenshots/wp-02.5");
+const launchOptions = { headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ["--no-sandbox", "--disable-dev-shm-usage"] };
+
+async function loadFixture(page, moduleDir = nativeDir, selectedSave = savePath) {
+  const files = await Promise.all(REQUIRED_MODULE_FILES.map(async (name) => ({ name, mimeType: "text/plain", buffer: await readFile(join(moduleDir, name)) })));
+  await page.locator("#module-files-manual").setInputFiles(files);
+  await page.locator(".statusbar").getByText(/Module ready/).waitFor();
+  await page.locator("#save-file").setInputFiles(selectedSave);
+  await page.locator("#add-save-entry").click();
+  await page.locator(".statusbar").getByText(/Save parsed|Selected module does not match/).waitFor();
+}
+
+test("Inventory UI searches catalog, previews and applies transfers, supports Undo and exports a reparsable file", async () => {
+  const browser = await chromium.launch(launchOptions);
+  await mkdir(screenshots, { recursive: true });
+  const pageErrors = [], consoleErrors = [];
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, acceptDownloads: true });
+    page.setDefaultTimeout(15000);
+    page.on("pageerror", (error) => pageErrors.push(error.stack || error.message));
+    page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
+    await page.goto(pathToFileURL(resolve("dist/index.html")).href, { waitUntil: "domcontentloaded" });
+    await loadFixture(page);
+    await page.getByRole("button", { name: "Inventory & Equipment" }).click();
+    await page.getByRole("heading", { name: "Item Catalog" }).waitFor();
+    const rowForSlot = (slot) => page.locator(".inventory-row").filter({ has: page.locator(".inventory-slot-index").getByText(`Slot ${slot}`, { exact: true }) });
+    assert.match(await page.locator(".inventory-heading").innerText(), /2 occupied records/);
+    await page.screenshot({ path: join(screenshots, "equipment-light-1280x720.png"), fullPage: true });
+    await page.screenshot({ path: join(screenshots, "inventory-catalog-light-1280x720.png"), fullPage: true });
+    assert.equal(await page.locator("[data-inventory-action]").first().isDisabled(), false, await page.locator(".inventory-write-status").innerText());
+
+    const category = page.locator(".catalog-controls select").first();
+    await category.selectOption("bows");
+    await page.locator(".catalog-row").first().waitFor();
+    assert.ok(await page.locator(".catalog-row").count() > 0);
+    await page.locator(".catalog-controls input").fill("hunting_bow");
+    await page.locator(".catalog-row").filter({ hasText: "itm_hunting_bow" }).click();
+    await page.locator(".catalog-detail").getByText(/Allowed modifiers/).waitFor();
+    await page.locator(".player-management").evaluate((element) => { element.scrollTop = 430; });
+    await page.waitForTimeout(100);
+    await page.screenshot({ path: join(screenshots, "item-catalog-details-light.png"), fullPage: true });
+    await page.locator(".catalog-controls input").fill("");
+    await category.selectOption("all");
+    await page.locator("#player-inventory-search").fill("");
+
+    await rowForSlot(7).getByRole("button", { name: "Select" }).click();
+    await page.getByLabel("Destination serialized slot").fill("8");
+    await page.screenshot({ path: join(screenshots, "modifier-selection-light.png"), fullPage: true });
+    await page.getByRole("button", { name: "Move", exact: true }).click();
+    await page.getByText(/destination must be an empty serialized slot/i).waitFor();
+    await page.screenshot({ path: join(screenshots, "inventory-action-failure-light.png"), fullPage: true });
+    await page.getByLabel("Destination serialized slot").fill("9");
+    await page.getByRole("button", { name: "Move", exact: true }).click();
+    await page.getByText("Preview — no save data changed").waitFor();
+    assert.match(await page.locator(".inventory-action-preview").innerText(), /Smoked Fish/);
+    await page.locator(".inventory-action-preview").screenshot({ path: join(screenshots, "inventory-transfer-preview-light.png") });
+    await page.getByRole("button", { name: "Cancel" }).click();
+    assert.match(await rowForSlot(7).innerText(), /Smoked Fish/);
+
+    await page.getByRole("button", { name: "Move", exact: true }).click();
+    await page.getByRole("button", { name: "Apply" }).click();
+    await rowForSlot(9).getByText(/Smoked Fish/).waitFor();
+    await page.locator(".show-empty-toggle input").check();
+    assert.match(await rowForSlot(7).innerText(), /Empty slot/);
+    await page.locator("#undo-action").click();
+    await rowForSlot(7).getByText(/Smoked Fish/).waitFor();
+    await page.locator("#redo-action").click();
+    await rowForSlot(9).getByText(/Smoked Fish/).waitFor();
+
+    const downloadPromise = page.waitForEvent("download", { timeout: 20000 });
+    await page.locator("#export-save").click();
+    const download = await downloadPromise;
+    const exported = new Uint8Array(await readFile(await download.path()));
+    const moduleFiles = await Promise.all(REQUIRED_MODULE_FILES.map(async (name) => [name, decodeModuleText(name, await readFile(join(nativeDir, name)))]));
+    const parsedModule = parseModule(new Map(moduleFiles)).module;
+    const reparsed = parseSavedGame(exported, parsedModule).game;
+    assert.equal(reparsed.troops[0].inventory.inventory_items[7].item_kind_id, -1);
+    assert.equal(parsedModule.entities.item_kinds[reparsed.troops[0].inventory.inventory_items[9].item_kind_id].id, "itm_smoked_fish");
+
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.locator("#theme-setting").selectOption("dark");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.screenshot({ path: join(screenshots, "inventory-dark-1280x720.png"), fullPage: true });
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.screenshot({ path: join(screenshots, "inventory-dark-1024x768.png"), fullPage: true });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1024);
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.screenshot({ path: join(screenshots, "inventory-dark-1920x1080.png"), fullPage: true });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1920);
+
+    const mismatch = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    mismatch.setDefaultTimeout(15000);
+    mismatch.on("pageerror", (error) => pageErrors.push(error.stack || error.message));
+    mismatch.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
+    await mismatch.goto(pathToFileURL(resolve("dist/index.html")).href, { waitUntil: "domcontentloaded" });
+    await loadFixture(mismatch, bigDiffDir, bigDiffSave);
+    await mismatch.getByRole("button", { name: "Inventory & Equipment" }).click();
+    await mismatch.getByRole("heading", { name: "Inventory unavailable" }).waitFor();
+    await mismatch.screenshot({ path: join(screenshots, "profile-disabled-light-1280x720.png"), fullPage: true });
+    assert.equal(await mismatch.locator("[data-inventory-action]").count(), 7);
+    assert.ok(await mismatch.locator("[data-inventory-action]").evaluateAll((buttons) => buttons.every((button) => button.disabled)), "mismatched profile disables Native action controls");
+    await mismatch.close();
+    assert.deepEqual(pageErrors, []);
+    assert.deepEqual(consoleErrors, []);
+  } finally { await browser.close(); }
+});

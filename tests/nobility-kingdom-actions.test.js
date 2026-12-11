@@ -1,0 +1,141 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { EditorSession } from "../src/js/editor.js";
+import { allRecordSchemas, savedGameSchema } from "../src/js/records.js";
+import { decodeModuleText, parseModule, REQUIRED_MODULE_FILES } from "../src/js/module.js";
+import { serializeSavedGame, verifySaveRoundTrip } from "../src/js/save.js";
+import { gameProfileRegistry } from "../src/js/game/profiles/index.js";
+import { createResolverContext } from "../src/js/game/resolvers/context.js";
+import { createGameActionRegistry } from "../src/js/game/actions/registry.js";
+import { registerNobilityKingdomActions, evaluateCharacterEditEligibility } from "../src/js/game/actions/nobility-kingdom.js";
+import { createActionPlan } from "../src/js/game/actions/planner.js";
+import { executeActionPlan } from "../src/js/game/actions/executor.js";
+import { findModuleIndex } from "../src/js/game/resolvers/references.js";
+import { compareBytes } from "../src/js/binary.js";
+import { createHash } from "node:crypto";
+
+const fixture = "tests/fixtures/native_sav_and_module";
+const sourceBytes = new Uint8Array(await readFile(`${fixture}/sg00.sav`));
+const sourceHash = createHash("sha256").update(sourceBytes).digest("hex");
+const texts = await Promise.all(REQUIRED_MODULE_FILES.map(async (name) => decodeModuleText(name, await readFile(`${fixture}/${name}`))));
+const module = parseModule(new Map(REQUIRED_MODULE_FILES.map((name, index) => [name, texts[index]])), { metadataText: await readFile("tests/fixtures/native_sav_and_module/Native.wmmx", "utf8") }).module;
+const parsed = verifySaveRoundTrip(sourceBytes, module);
+const game = parsed.parsed.game;
+const clone = (value) => structuredClone(value);
+function setup(model = clone(game)) {
+  const evaluation = gameProfileRegistry.evaluate({ profileId: "native", game: model, module, metadata: module.metadata });
+  const context = createResolverContext({ game: model, module, metadata: module.metadata, profileEvaluation: evaluation });
+  const editor = new EditorSession({ game: model, schema: savedGameSchema, schemas: allRecordSchemas, module });
+  const registry = registerNobilityKingdomActions(createGameActionRegistry());
+  return { evaluation, context, editor, registry, model };
+}
+
+test("NPC hero gold, attributes and renown use field-specific Native eligibility and round-trip", () => {
+  const { context, editor, registry, evaluation, model } = setup();
+  const target = findModuleIndex(module, "troops", "trp_kingdom_1_lord");
+  assert.equal(evaluateCharacterEditEligibility({ target, field: "gold", context, editor, profileEvaluation: evaluation }).enabled, true);
+  const beforeBytes = serializeSavedGame(model, module), beforeGold = model.troops[target].inventory.gold;
+  const goldPlan = createActionPlan(registry, { actionId: "character.addGold", params: { target, value: "1000" }, context, editor, profileEvaluation: evaluation });
+  assert.equal(goldPlan.applicable, true); assert.equal(model.troops[target].inventory.gold, beforeGold); assert.equal(editor.canUndo, false); assert.equal(editor.isDirty, false);
+  const appliedGold = executeActionPlan({ plan: goldPlan, registry, editor, context, profileEvaluation: evaluation });
+  assert.equal(model.troops[target].inventory.gold, beforeGold + 1000);
+  const serializedGold = serializeSavedGame(model, module);
+  assert.equal(verifySaveRoundTrip(serializedGold, module).equal, true);
+  const attributePlan = createActionPlan(registry, { actionId: "character.setAttributes", params: { target, strength: 21, agility: 18, intelligence: 19, charisma: 17 }, context, editor, profileEvaluation: evaluation });
+  assert.equal(attributePlan.applicable, true);
+  executeActionPlan({ plan: attributePlan, registry, editor, context, profileEvaluation: evaluation });
+  const renownSlot = evaluation.profile.slots.troop.renown.value;
+  const renownBefore = model.troops[target].slots[renownSlot];
+  const renownPlan = createActionPlan(registry, { actionId: "character.addRenown", params: { target, value: "5" }, context, editor, profileEvaluation: evaluation });
+  assert.equal(renownPlan.applicable, true);
+  executeActionPlan({ plan: renownPlan, registry, editor, context, profileEvaluation: evaluation });
+  assert.equal(model.troops[target].slots[renownSlot], renownBefore + 5n);
+  const finalBytes = serializeSavedGame(model, module);
+  assert.equal(verifySaveRoundTrip(finalBytes, module).equal, true);
+  assert.equal(editor.undo(), true);
+  assert.equal(editor.undo(), true);
+  assert.equal(editor.undo(), true);
+  assert.deepEqual(serializeSavedGame(model, module), beforeBytes);
+  assert.equal(editor.redo(), true);
+  assert.equal(editor.redo(), true);
+  assert.equal(editor.redo(), true);
+  assert.deepEqual(serializeSavedGame(model, module), finalBytes);
+  assert.equal(appliedGold.paths.length, 1);
+  assert.equal(createHash("sha256").update(sourceBytes).digest("hex"), sourceHash);
+});
+
+test("existing non-reserved Native skill rank edits are bounded, field-scoped and undoable", () => {
+  const { context, editor, registry, evaluation, model } = setup();
+  const target = findModuleIndex(module, "troops", "trp_kingdom_1_lord"), path = ["troops", target, "skills", "leadership"];
+  const before = editor.get(path), bytes = serializeSavedGame(model, module);
+  const beforeRank = Number(before);
+  const next = beforeRank === 15 ? 14 : beforeRank + 1;
+  const plan = createActionPlan(registry, { actionId: "character.setSkill", params: { target, skill: "leadership", value: next }, context, editor, profileEvaluation: evaluation });
+  assert.equal(plan.applicable, true);
+  assert.equal(plan.changes.length, 1);
+  assert.deepEqual(plan.changes[0].path.map(String), path.map(String));
+  assert.equal(model.troops[target].skills.leadership, before, "preview is read-only");
+  executeActionPlan({ plan, registry, editor, context, profileEvaluation: evaluation });
+  const after = serializeSavedGame(model, module);
+  assert.equal(verifySaveRoundTrip(after, module).equal, true);
+  assert.equal(editor.undo(), true);
+  assert.deepEqual(serializeSavedGame(model, module), bytes);
+  assert.equal(editor.redo(), true);
+  assert.deepEqual(serializeSavedGame(model, module), after);
+  assert.equal(createActionPlan(registry, { actionId: "character.setSkill", params: { target, skill: "reserved_1", value: 2 }, context, editor, profileEvaluation: evaluation }).applicable, false);
+  assert.equal(createActionPlan(registry, { actionId: "character.setSkill", params: { target, skill: "leadership", value: 16 }, context, editor, profileEvaluation: evaluation }).applicable, false);
+});
+
+test("NPC character writes reject player, soldiers, missing fields, wrong profile and invalid values", () => {
+  const { context, editor, registry, evaluation, model } = setup();
+  const player = findModuleIndex(module, "troops", "trp_player");
+  const soldier = module.entities.troops.find((row) => row.id === "trp_swadian_recruit")?.index ?? 0;
+  assert.equal(evaluateCharacterEditEligibility({ target: player, field: "gold", context, editor, profileEvaluation: evaluation }).enabled, false);
+  assert.equal(evaluateCharacterEditEligibility({ target: soldier, field: "gold", context, editor, profileEvaluation: evaluation }).enabled, false);
+  const target = findModuleIndex(module, "troops", "trp_kingdom_1_lord");
+  assert.throws(() => createActionPlan(registry, { actionId: "character.setGold", params: { target, value: "-1" }, context, editor, profileEvaluation: evaluation }), /Gold must stay/);
+  assert.throws(() => createActionPlan(registry, { actionId: "character.setGold", params: { target, value: "4294967296" }, context, editor, profileEvaluation: evaluation }), /Gold must stay/);
+  const mismatchEvaluation = { ...evaluation, compatibility: { ...evaluation.compatibility, state: "MISMATCH" } };
+  const mismatch = createActionPlan(registry, { actionId: "character.setGold", params: { target, value: "500" }, context, editor, profileEvaluation: mismatchEvaluation });
+  assert.equal(mismatch.applicable, false);
+  model.troops[target].inventory = undefined;
+  const missing = createActionPlan(registry, { actionId: "character.setGold", params: { target, value: "500" }, context, editor, profileEvaluation: evaluation });
+  assert.equal(missing.applicable, false);
+});
+
+test("kingdom saved-name edit changes name plus renamed flag atomically and preserves module identity", () => {
+  const { context, editor, registry, evaluation, model } = setup();
+  const faction = findModuleIndex(module, "factions", "fac_kingdom_1");
+  const original = serializeSavedGame(model, module);
+  const plan = createActionPlan(registry, { actionId: "kingdom.setName", params: { faction, name: "Royaume Étoile" }, context, editor, profileEvaluation: evaluation });
+  assert.equal(plan.applicable, true, plan.failures.join("; "));
+  assert.equal(model.factions[faction].renamed.value, false);
+  const result = executeActionPlan({ plan, registry, editor, context, profileEvaluation: evaluation });
+  assert.equal(result.paths.length, 2);
+  assert.equal(model.factions[faction].name.value, "Royaume Étoile");
+  assert.equal(model.factions[faction].renamed.value, true);
+  assert.equal(module.entities.factions[faction].id, "fac_kingdom_1");
+  const exported = serializeSavedGame(model, module);
+  assert.equal(verifySaveRoundTrip(exported, module).equal, true);
+  assert.equal(editor.undo(), true);
+  assert.deepEqual(serializeSavedGame(model, module), original);
+  assert.equal(editor.redo(), true);
+  assert.deepEqual(serializeSavedGame(model, module), exported);
+  const unsupportedText = createActionPlan(registry, { actionId: "kingdom.setName", params: { faction, name: "雪の王国" }, context, editor, profileEvaluation: evaluation });
+  assert.equal(unsupportedText.applicable, false);
+  assert.match(unsupportedText.failures.join(" "), /Windows-1252 encoding cannot preserve/);
+  assert.equal(compareBytes(sourceBytes, sourceBytes).equal, true);
+  assert.equal(createHash("sha256").update(sourceBytes).digest("hex"), sourceHash);
+});
+
+test("unsupported name transition, marshal assignment and ruler replacement remain unregistered", () => {
+  const { registry, context, editor, evaluation } = setup();
+  assert.equal(registry.get("kingdom.assignMarshal"), null);
+  assert.equal(registry.get("kingdom.removeMarshal"), null);
+  assert.equal(registry.get("kingdom.replaceRuler"), null);
+  const conditionalName = createActionPlan(registry, { actionId: "character.setName", params: { target: findModuleIndex(module, "troops", "trp_kingdom_1_lord"), name: "New Lord" }, context, editor, profileEvaluation: evaluation });
+  assert.equal(conditionalName.applicable, false, "current fixture/profile has no editable NPC conditional-name capability");
+  const staleContext = createResolverContext({ game: clone(game), module, metadata: module.metadata, profileEvaluation: evaluation });
+  assert.throws(() => createActionPlan(registry, { actionId: "kingdom.setName", params: { faction: "fac_kingdom_1", name: "Renamed" }, context: staleContext, editor, profileEvaluation: evaluation }), /matching EditorSession/);
+});

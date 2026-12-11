@@ -1,0 +1,18 @@
+node_modules/
+dist/
+playwright-report/
+test-results/
+*.tmp
+
+# Local source archive used for research; redistribution terms are unresolved.
+mb_warband_module_system_1171.zip
+
+# Local editor and operating-system files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
