@@ -1,13 +1,18 @@
 import workerSource from "virtual:warbender-save-worker";
 
-function runWorkerTask(task, bytes = null, signal = null, extraTransfers = []) {
+function runWorkerTask(task, bytes = null, signal = null, extraTransfers = [], onProgress) {
   const objectUrl = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
   const worker = new Worker(objectUrl);
   return new Promise((resolve, reject) => {
     const dispose = () => { signal?.removeEventListener("abort", onAbort); worker.terminate(); URL.revokeObjectURL(objectUrl); };
     const onAbort = () => { dispose(); reject(new DOMException("Background operation was cancelled.", "AbortError")); };
     if (signal?.aborted) { onAbort(); return; }
-    worker.addEventListener("message", ({ data }) => { dispose(); resolve(data); }, { once: true });
+    worker.addEventListener("message", ({ data }) => {
+      if (signal?.aborted) return;
+      if (data.progress) { onProgress?.(data.progress); return; }
+      dispose();
+      resolve(data);
+    });
     worker.addEventListener("error", (event) => {
       dispose();
       reject(new Error(`Save worker failed: ${event.message || "unknown worker error"}`));
@@ -21,16 +26,16 @@ function runWorkerTask(task, bytes = null, signal = null, extraTransfers = []) {
   });
 }
 
-export function processSaveInWorker(bytes, moduleData = null, signal) {
-  return runWorkerTask(moduleData ? { type: "open", moduleData } : { type: "open-raw" }, bytes, signal);
+export function processSaveInWorker(bytes, moduleData = null, signal, onProgress) {
+  return runWorkerTask(moduleData ? { type: "open", moduleData } : { type: "open-raw" }, bytes, signal, [], onProgress);
 }
 
-export function exportSaveInWorker(bytes, { moduleData, edits, initialValidation, signal }) {
-  return runWorkerTask({ type: "export", moduleData, edits, initialValidation }, bytes, signal);
+export function exportSaveInWorker(bytes, { moduleData, edits, initialValidation, signal, onProgress }) {
+  return runWorkerTask({ type: "export", moduleData, edits, initialValidation }, bytes, signal, [], onProgress);
 }
 
-export function exportRawSaveInWorker(bytes, { interpretation, edits, signal }) {
-  return runWorkerTask({ type: "export-raw", interpretation, edits }, bytes, signal);
+export function exportRawSaveInWorker(bytes, { interpretation, edits, signal, onProgress }) {
+  return runWorkerTask({ type: "export-raw", interpretation, edits }, bytes, signal, [], onProgress);
 }
 
 export function parseModuleInWorker(files, { signal } = {}) {

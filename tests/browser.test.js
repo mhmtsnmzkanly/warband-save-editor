@@ -515,7 +515,8 @@ test("matching Big Diff module/save exercise warnings, grouped reference edits, 
     await factionGroup.locator("[data-ui-action='closeInspectorWindow']").click();
     await page.getByRole("button", { name: "Diagnostics" }).click();
     const diagnosticText = await page.locator("#diagnostics-output").textContent();
-    assert.match(diagnosticText, /Module ready: Selected module/);
+    const moduleName = (await readFile(resolve(moduleDir, "module.ini"), "utf8")).match(/^module_name\s*=\s*([^\r\n#]+)/m)?.[1].trim() ?? "Selected module";
+    assert.ok(diagnosticText.includes(`Module ready: ${moduleName}`), diagnosticText);
     assert.match(diagnosticText, /Save parsed and byte-round-tripped/);
     assert.doesNotMatch(diagnosticText, /Michael|Borcha/, "diagnostics must not include save field values");
     await page.getByRole("button", { name: "Close", exact: true }).last().click();
@@ -1419,7 +1420,7 @@ test("late open and export responses cannot replace a newer save or its status",
       Worker.prototype.addEventListener = function (type, callback, options) {
         if (type !== "message") return listen.call(this, type, callback, options);
         listen.call(this, type, event => {
-          if (this.taskType !== window.holdTask) return callback.call(this, event);
+          if (event.data.progress || this.taskType !== window.holdTask) return callback.call(this, event);
           window.holdTask = null;
           window.releaseTask = () => {
             delete window.releaseTask;

@@ -1,3 +1,4 @@
+import { createCheckpoint, readSaveSections, writeSaveSections, verifySaveSections } from "./cooperative-save.js";
 import { MAX_SAVE_FILE_BYTES, parseSavedGame, parseSavedGameWithoutModule, serializeSavedGame, verifySaveRoundTrip } from "./save.js";
 import { validateGameModel } from "./validation.js";
 import { parseWmmx } from "./wmmx.js";
@@ -9,8 +10,9 @@ import { fingerprintModuleFiles } from "./module-fingerprint.js";
 import { compareSaveModels, encodeValue } from "./save-comparison.js";
 import { gameProfileRegistry } from "./game/profiles/index.js";
 
-self.addEventListener("message", ({ data }) => {
+self.addEventListener("message", async ({ data }) => {
   const { id, type = "open", buffer, moduleData } = data;
+  const checkpoint = createCheckpoint(progress => self.postMessage({ id, progress }));
   try {
     if (type === "fingerprint-module") {
       self.postMessage({ id, ok: true, fingerprint: fingerprintModuleFiles(data.files) });
@@ -95,18 +97,19 @@ self.addEventListener("message", ({ data }) => {
       return;
     }
     if (type === "export") {
-      const parsed = parseSavedGame(new Uint8Array(buffer), module);
+      const parsed = { game: await readSaveSections(new Uint8Array(buffer), module, checkpoint) };
       const session = new EditorSession({ game: parsed.game, schema: savedGameSchema, schemas: allRecordSchemas, module, initialValidation: data.initialValidation });
       for (const edit of data.edits) session.apply(edit.path, edit.value);
       const errors = session.validateChanges({ fresh: true });
       if (errors.length) throw new Error(errors.map(({ path, message }) => `${path}: ${message}`).join("; "));
-      const output = serializeSavedGame(session.game, module);
+      const output = await writeSaveSections(session.game, module, checkpoint);
       if (output.byteLength > MAX_SAVE_FILE_BYTES) throw new RangeError(`Edited save exceeds the ${MAX_SAVE_FILE_BYTES / 1024 / 1024} MiB browser memory limit.`);
-      const check = verifySaveRoundTrip(output, module);
+      const check = await verifySaveSections(output, module, checkpoint);
       if (!check.equal) throw new Error(`Export validation failed at byte ${check.difference.offset} (${check.difference.fieldPath}).`);
       self.postMessage({ id, ok: true, buffer, output: output.buffer }, [buffer, output.buffer]);
     } else {
-      const check = verifySaveRoundTrip(new Uint8Array(buffer), module);
+      const check = await verifySaveSections(new Uint8Array(buffer), module, checkpoint);
+      await checkpoint("validate");
       const validationIssues = validateGameModel(check.parsed.game, module);
       self.postMessage({
         id, ok: true, buffer, equal: check.equal, difference: check.difference ?? null,
