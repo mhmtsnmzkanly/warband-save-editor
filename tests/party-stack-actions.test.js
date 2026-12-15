@@ -76,3 +76,29 @@ test("absent parties and module mismatch cannot produce stack edits", async () =
   const mismatch = setup(bigGame, bigModule), target = findStack(mismatch);
   assert.equal(plan(mismatch, "party.stack.setCount", { party: target.party, stack: target.stack, value: 1 }).applicable, false);
 });
+
+import { planRoster, soldierCatalog } from "../src/js/game/actions/roster.js";
+
+test("Native roster branches, capacity, healthy transfers and protected rows", () => {
+  const env = setup();
+  const change = (amount, target, source) => planRoster(env.game, module, env.evaluation, { amount, target, source });
+  const catalog = soldierCatalog(module);
+  assert.deepEqual(catalog.find(t => t.index === 36).upgrades, [37, 40]);
+  for (const id of [0, 34, -1, 9999]) assert.throws(() => change(1, id), /target/);
+  assert.throws(() => change(58, 36), /capacity/);
+  const added = change(10, 36);
+  assert.equal(added.limit, 58);
+  assert.equal(env.game.parties.items[0].stacks.length, 1);
+  env.game.parties.items[0].stacks = added.stacks;
+  env.game.player_party_troop_stacks = added.supplements;
+  assert.equal(change(2, 36).stacks[1].num_troops, 12);
+  assert.throws(() => change(4, 38, 36), /branch/);
+  assert.deepEqual(change(4, 40, 36).stacks.map(s => s.num_troops), [1, 6, 4]);
+  const full = change(10, 37, 36);
+  assert.deepEqual(full.stacks.map(s => s.troop_id), [0, 37]);
+  assert.equal(full.supplements.length, 1);
+  added.stacks[1].num_wounded_troops = 7;
+  assert.throws(() => change(4, 37, 36), /healthy/);
+  added.supplements[0].experience.value = 1;
+  assert.throws(() => change(3, 37, 36), /experience/);
+});
