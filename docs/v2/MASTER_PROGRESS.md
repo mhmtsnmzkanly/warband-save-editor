@@ -16,6 +16,8 @@ Yerel çalışma dalı `main`. Başlangıç ve son uzak kontrol `ae18a10`. Gönd
 
 ## Doğrulama kapsamı
 
+- **316/316 tek seri koşuda geçti.** Uygulama `f2e1716`, testler `d949046`. Atlanan, başarısız veya iptal edilen test yok. `npm run build` ardından `nice -n 8 node --max-old-space-size=1408 --test --test-concurrency=1 tests/*.test.js` çalıştı. 1.443,69 saniye, en yüksek süreç RSS’i 1.197.036 KiB. İptalden sonraki ilk ekran yenilemesi Native’de 63,5 ms, Big Diff’te 12,3 ms sürdü. Testler oyun motorunu çalıştırmadı.
+
 - `f2e1716` üzerinde 315/316 geçti. 1.561,76 saniye, en yüksek süreç RSS’i 1.189.072 KiB. WMMX’li Big Diff açılışında 10 saniyelik bekleme doldu. Aynı test değişiklik olmadan ayrı çalıştırmada 14,38 saniyede geçti (224.992 KiB). `d949046` yalnızca bu yükleme için sınırı 20 saniyeye çıkardı. Aynı uyarı sayısı deseni ve alan adı denetimleri korundu. Tekil test yeniden geçti (8,23 saniye).
 
 - **Önceki sürüm e906e79, 313/313 tek koşuda geçti.** Hata, atlama ve iptal yok. `npm run build` ardından `nice -n 8 node --max-old-space-size=1408 --test --test-concurrency=1 tests/*.test.js` çalıştı. Duvar süresi 1.296,33 saniye, en yüksek süreç RSS’i 1.157.128 KiB. Bu değer aynı anda çalışan süreçlerin toplamı değildir. İptal yanıtı Native’de 16 ms, Big Diff’te 10,1 ms. Tarayıcı kontrolleri doğrudan `file://` ile çalıştı.
