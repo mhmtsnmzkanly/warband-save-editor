@@ -255,3 +255,40 @@ test("attaching WMMX creates a new version and leaves the previous module availa
     assert.match(await page.locator("#module-source option:checked").innerText(), /WMMX/);
   } finally { await browser.close(); }
 });
+
+test("Turkish offline controls handle a long module name, keyboard focus and narrow light/dark dialogs", async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const page = await browser.newPage({offline:true, locale:"tr-TR", colorScheme:"light", viewport:{width:760,height:640}});
+    const folder = resolve("tests/fixtures/native_sav_and_module");
+    const label = "ÇokUzunModülAdı".repeat(10);
+    await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+    await page.evaluate(name => Object.defineProperty(File.prototype,"webkitRelativePath",{
+      get() { return name + "/" + this.name; }, configurable: true,
+    }) && true, label);
+    await page.locator("#module-files-manual").setInputFiles(REQUIRED_MODULE_FILES.map(name => resolve(folder,name)));
+    await page.locator("#store-module:not(:disabled)").waitFor();
+    assert.match(await page.locator("#upload-module-name").innerText(), new RegExp(label));
+    assert.ok(await page.locator(".module-library").first().evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await page.locator("#save-file").setInputFiles(resolve(folder,"sg00.sav"));
+    await page.locator("#add-save-entry").click();
+    await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+    await page.locator("[data-on-click=playerArmy]").click();
+    const button = page.locator("[data-on-click=addSoldiers]");
+    assert.equal(await button.innerText(),"Asker ekle");
+    for (const colorScheme of ["light","dark"]) {
+      await page.emulateMedia({colorScheme});
+      await page.waitForFunction(dark => document.body.classList.contains("dark") === dark, colorScheme === "dark");
+      await button.press("Enter");
+      const dialog = page.locator("#roster-dialog[open]");
+      await dialog.waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement.name),"search");
+      await page.setViewportSize({width:390,height:620});
+      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth));
+      await page.keyboard.type("militia");
+      await page.keyboard.press("Escape");
+      assert.equal(await button.evaluate(el => document.activeElement === el), true);
+      await page.setViewportSize({width:760,height:640});
+    }
+  } finally { await browser.close(); }
+});

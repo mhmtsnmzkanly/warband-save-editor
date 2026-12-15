@@ -1,3 +1,5 @@
+**2026-12-15** Turkish Chromium keyboard test passed (3.71 s targeted). Checked a 150-character module folder, 760 px workspace, 390 px roster dialog, light and dark color schemes, initial search focus and Escape focus restoration.
+
 **2026-12-15** Module suite passed 71/71 in 85.40 s, peak RSS 1,251,032 KiB with --max-old-space-size=1408. Native and Big Diff are parsed sequentially. Negative import cases duplicate only the mutated table and still validate the full JSON.
 
 **2026-12-15** Validation now checkpoints top-level record groups and WMMX collections. Phase changes are delivered even inside a reporting interval. Build and 30 serial core, profile and cooperative tests passed in 27.17 s.
