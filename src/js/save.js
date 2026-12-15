@@ -81,7 +81,8 @@ export function verifySaveRoundTrip(bytes, module, options = {}) {
 }
 
 const playerStackFieldIndex = savedGameSchema.fields.findIndex(({ name }) => name === "player_party_troop_stacks");
-const moduleIndependentPrefixSchema = record(savedGameSchema.fields.slice(0, playerStackFieldIndex));
+export const moduleIndependentSuffixSchema = record(savedGameSchema.fields.slice(playerStackFieldIndex));
+export const moduleIndependentPrefixSchema = record(savedGameSchema.fields.slice(0, playerStackFieldIndex));
 export const MAX_MODULE_INDEPENDENT_PARSE_CANDIDATES = 256;
 
 function parseModuleIndependentPrefix(bytes, options = {}) {
@@ -106,6 +107,23 @@ function parseModuleIndependentPrefix(bytes, options = {}) {
  */
 export function parseSavedGameWithoutModule(bytes, options = {}) {
   const prefix = parseModuleIndependentPrefix(bytes, options);
+  const search = rawLayouts(prefix, options);
+  let step = search.next();
+  while (!step.done) {
+    const { module, layout } = step.value;
+    let parsed;
+    try {
+      const check = verifySaveRoundTrip(bytes, module, { ...options, ...layout });
+      if (check.equal) parsed = check.parsed;
+    } catch { /* Invalid candidate framing. */ }
+    step = search.next(parsed);
+  }
+  return step.value;
+}
+
+// Each (inventory mode, stack count) pair occurs exactly once. A second
+// byte-exact interpretation always means ambiguity, even for equal ranges.
+export function* rawLayouts(prefix, options = {}) {
   const playerParty = prefix.game.parties?.items?.[0];
   if (!playerParty?.present || !Array.isArray(playerParty.stacks)) {
     return { status: "opaque", reason: "player-party-stack-count-unavailable", prefix, candidatesTried: 0 };
@@ -119,37 +137,19 @@ export function parseSavedGameWithoutModule(bytes, options = {}) {
     return { status: "opaque", reason: "candidate-limit-exceeded", prefix, candidatesTried: 0, candidateCount };
   }
 
-  const unique = new Map();
+  let interpretation;
   let candidatesTried = 0;
   for (const troopInventorySetting of [0, 1]) {
     const module = { entities: {}, settings: { dont_load_regular_troop_inventories: troopInventorySetting } };
     for (let playerStackCount = 0; playerStackCount <= playerStackCountLimit; playerStackCount += 1) {
-      candidatesTried += 1;
-      try {
-        const check = verifySaveRoundTrip(bytes, module, {
-          ...options,
-          inferredFactionCount: prefix.game.factions.length,
-          playerStackCount,
-        });
-        if (!check.equal) continue;
-        const signature = JSON.stringify({ troopInventorySetting, playerStackCount, fieldRanges: check.parsed.context.fieldRanges });
-        if (!unique.has(signature)) unique.set(signature, { game: check.parsed.game, context: check.parsed.context, troopInventorySetting, playerStackCount });
-        if (unique.size > 1) {
-          return { status: "opaque", reason: "multiple-valid-interpretations", prefix, candidatesTried, validInterpretations: unique.size };
-        }
-      } catch { /* Invalid candidate framing is rejected; input bytes remain untouched. */ }
+      const layout = { inferredFactionCount: prefix.game.factions.length, playerStackCount };
+      const parsed = yield { module, layout, done: candidatesTried++, total: candidateCount };
+      if (!parsed) continue;
+      if (interpretation) return { status: "opaque", reason: "multiple-valid-interpretations", prefix, candidatesTried, validInterpretations: 2 };
+      interpretation = { game: parsed.game, context: parsed.context, troopInventorySetting, playerStackCount };
     }
   }
-  if (unique.size !== 1) {
-    return {
-      status: "opaque",
-      reason: unique.size ? "multiple-valid-interpretations" : "no-valid-interpretation",
-      prefix,
-      candidatesTried,
-      validInterpretations: unique.size,
-    };
-  }
-  const interpretation = unique.values().next().value;
+  if (!interpretation) return { status: "opaque", reason: "no-valid-interpretation", prefix, candidatesTried, validInterpretations: 0 };
   return {
     status: "parsed-raw",
     ...interpretation,

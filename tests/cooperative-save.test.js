@@ -83,3 +83,28 @@ test("validation phase is visible even after a recent write event", () => {
   tick("validate");
   assert.deepEqual(events,["write","validate"]);
 });
+
+test("offline raw search verifies both fixtures and rejects ambiguous and over-budget layouts", async () => {
+  const { readRawSections, writeSaveSections } = await import("../src/js/cooperative-save.js");
+  const { createAmbiguousLayoutSave, createCandidateCappedSave } = await import("./helpers/synthetic-save.js");
+  const noPause = () => {};
+  const ambiguous = await readRawSections(createAmbiguousLayoutSave(), noPause);
+  assert.equal(ambiguous.reason, "multiple-valid-interpretations");
+  assert.equal(ambiguous.validInterpretations, 2);
+  const capped = await readRawSections(createCandidateCappedSave(), noPause);
+  assert.equal(capped.reason, "candidate-limit-exceeded");
+  assert.equal(capped.candidatesTried, 0);
+  for (const path of ["native_sav_and_module/sg00.sav", "sg00-big-diff-module.sav"]) {
+    const bytes = new Uint8Array(await readFile("tests/fixtures/" + path));
+    const counts = new Set();
+    const result = await readRawSections(bytes, (phase, section, done) => {
+      if (section === "layouts") counts.add(done);
+    });
+    assert.equal(result.status, "parsed-raw");
+    assert.equal(counts.size, result.candidatesTried);
+    const module = { entities: {}, settings: { dont_load_regular_troop_inventories: result.troopInventorySetting } };
+    const layout = { inferredFactionCount: result.inferredFactionCount, playerStackCount: result.playerStackCount };
+    const copy = await writeSaveSections(result.game, module, noPause, layout);
+    assert.deepEqual(copy, bytes);
+  }
+});
