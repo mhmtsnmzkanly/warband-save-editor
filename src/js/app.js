@@ -2082,6 +2082,10 @@ function refreshPlayerViewModel() {
     return;
   }
 
+  // Both entry points refresh after showing the panel. Avoid constructing
+  // all character, relationship and catalog rows behind the raw viewer.
+  if (!store.get("showPlayerWorkspace")) return;
+
   if (store.get("playerSection") === "army") {
     const partyResult = createPartyResolver(context).getMainParty();
     if (partyResult.value) {
