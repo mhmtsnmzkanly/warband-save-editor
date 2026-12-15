@@ -1,3 +1,5 @@
+import { planBagAddition } from "../items/addition.js";
+import { translate } from "../../i18n.js";
 import { createPlayerResolver } from "../resolvers/player.js";
 import { unwrapStoredValue } from "../resolvers/references.js";
 import { createItemCatalog, itemModifierAllowed } from "../items/catalog.js";
@@ -46,6 +48,28 @@ function action(id, title, description, parameters, plan, limitations = []) {
 export function registerInventoryActions(registry) {
   const params = [{ name: "sourceSlot", type: "integer", required: true }, { name: "targetSlot", type: "integer", required: true }];
   const specs = [
+    action("inventory.addItem", "Add item", "Place one record per item in verified empty bag slots.", [
+      { name: "itemIndex", type: "integer", required: true }, { name: "count", type: "integer", required: true },
+      { name: "modifier", type: "integer" }, { name: "slot", type: "integer" },
+    ], ({ params: input, context, editor, profileEvaluation }) => {
+      const permission = gate({ context, editor, profileEvaluation, paths: [] });
+      if (permission.failures) return permission;
+      const i = playerIndex(context);
+      const itemIndex = slotNumber(input.itemIndex);
+      const definition = context.snapshot.module.entities.item_kinds?.[itemIndex];
+      if (!Number.isSafeInteger(itemIndex) || itemIndex < 0 || definition?.index !== itemIndex) return { failures: [translate("add.unknown", input.locale)] };
+      const troop = editor.game.troops[i];
+      const addition = planBagAddition(troop, definition, {
+        count: slotNumber(input.count), modifier: slotNumber(input.modifier ?? 0),
+        slot: input.slot == null || input.slot === "" ? null : slotNumber(input.slot),
+      });
+      if (addition.error) return { failures: [translate("add." + addition.error, input.locale, addition)] };
+      const changes = addition.targets.flatMap(index => Object.entries(addition.fields).flatMap(([key, value]) => {
+        const path = ["troops", i, "inventory", "inventory_items", index, key];
+        return editor.get(path) === value ? [] : [{ path, value }];
+      }));
+      return { targetEntityId: `troops:trp_player:inventory:${definition.id}`, changes, warnings: permission.warnings, details: { targets: addition.targets } };
+    }),
     action("inventory.moveItem", "Move inventory item", "Move an existing item record to a selected empty serialized slot.", params, ({ params: input, context, editor, profileEvaluation }) => {
       const i = playerIndex(context), source = slotNumber(input.sourceSlot), target = slotNumber(input.targetSlot);
       if (i === null || !Number.isInteger(source) || !Number.isInteger(target) || source < 0 || target < 0 || source >= 96 || target >= 96 || source === target) return { failures: ["Choose two different serialized inventory slots from 0 to 95."] };

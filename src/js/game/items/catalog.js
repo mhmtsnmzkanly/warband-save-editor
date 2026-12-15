@@ -1,7 +1,7 @@
 import { gameEnums } from "../../enums.js";
 
 const TYPES = Object.freeze({
-  1: ["horse", "Horses"], 2: ["one-handed-weapons", "One-handed weapons"],
+  1: ["horses", "Horses"], 2: ["one-handed-weapons", "One-handed weapons"],
   3: ["two-handed-weapons", "Two-handed weapons"], 4: ["polearms", "Polearms"],
   5: ["ammunition", "Ammunition"], 6: ["ammunition", "Ammunition"],
   7: ["shields", "Shields"], 8: ["bows", "Bows"], 9: ["crossbows", "Crossbows"],
@@ -60,7 +60,7 @@ export function createItemCatalog(module) {
       const needle = String(query).trim().toLocaleLowerCase();
       const result = rows.filter((item) => (includeSystem || !item.systemItem)
         && (category === "all" || item.category.id === category)
-        && (!needle || `${item.displayName} ${item.id}`.toLocaleLowerCase().includes(needle)));
+        && (!needle || `${item.displayName} ${item.id} ${item.index} ${item.category.title}`.toLocaleLowerCase().includes(needle)));
       if (sort === "index") result.sort((a, b) => a.index - b.index);
       else if (sort === "price") result.sort((a, b) => a.value - b.value || a.index - b.index);
       else result.sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: "base", numeric: true }) || a.index - b.index);

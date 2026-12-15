@@ -156,15 +156,73 @@ test("stale inventory plans and invalid item references are rejected without edi
   assert.equal(plan(invalid, "inventory.setModifier", { slot: 7, modifier: 0 }).applicable, false);
 });
 
-test("Big Diff profile cannot use Native inventory actions and capacity-dependent actions are not registered", async () => {
+test("Big Diff profile cannot use Native inventory actions including bag addition", async () => {
   const env = setup();
   const bigSave = await readFile("tests/fixtures/sg00-big-diff-module.sav");
   const bigTexts = await Promise.all(REQUIRED_MODULE_FILES.map(async (name) => decodeModuleText(name, await readFile(join("big-diff-module", name)))));
   const bigModule = parseModule(new Map(REQUIRED_MODULE_FILES.map((name, index) => [name, bigTexts[index]]))).module;
   const bigGame = verifySaveRoundTrip(new Uint8Array(bigSave), bigModule).parsed.game;
   const mismatch = setup(bigGame, bigModule);
-  assert.equal(mismatch.actions.get("inventory.addItem"), null);
+  assert.equal(plan(mismatch, "inventory.addItem", { itemIndex: 1, count: 1 }).applicable, false);
   assert.equal(mismatch.actions.get("equipment.spawnItem"), null);
   assert.equal(plan(mismatch, "inventory.removeItem", { slot: 0 }).applicable, false);
   assert.ok(plan(env, "inventory.moveItem", { sourceSlot: 7, targetSlot: 9 }).applicable);
+});
+
+test("bag addition follows observed Native records across categories, undo, redo and reparse", async () => {
+  const { createItemCatalog } = await import("../src/js/game/items/catalog.js");
+  const { itemRecordDefaults } = await import("../src/js/game/items/addition.js");
+  const catalog = createItemCatalog(module);
+  const samples = new Map();
+  for (const troop of original.troops) {
+    for (const row of troop.inventory?.inventory_items ?? []) {
+      const item = catalog.getByIndex(row.item_kind_id);
+      if (!item || row.modifier !== 0) continue;
+      const fields = itemRecordDefaults(item, 0);
+      if (fields.error) continue;
+      assert.equal(row._1, 0);
+      assert.equal(fields.hit_points, row.hit_points, item.id);
+      samples.set(item.category.id, item);
+    }
+  }
+  const env = setup();
+  const slots = player(env).inventory.inventory_items;
+  const before = clone(slots);
+  const categories = ["food", "trade-goods", "body-armor", "one-handed-weapons", "shields", "ammunition", "horses", "books"];
+  const expected = [];
+  for (const category of categories) {
+    const item = samples.get(category);
+    assert.ok(item, category);
+    const params = { itemIndex: item.index, count: 1 };
+    const candidate = plan(env, "inventory.addItem", params);
+    assert.equal(candidate.applicable, true, candidate.failures.join(" "));
+    const [slot] = candidate.details.targets;
+    assert.equal(slots[slot].item_kind_id, -1);
+    assert.equal(execute(env, "inventory.addItem", params).applied, true);
+    assert.equal(env.editor.undo(), true);
+    assert.deepEqual(slots[slot], before[slot]);
+    assert.equal(env.editor.redo(), true);
+    expected.push([slot, item.index]);
+  }
+  const checked = verifySaveRoundTrip(serializeSavedGame(env.game, module), module);
+  assert.equal(checked.equal, true);
+  for (const [slot, id] of expected) assert.equal(checked.parsed.game.troops[0].inventory.inventory_items[slot].item_kind_id, id);
+  assert.deepEqual(slots[7], before[7]);
+  assert.deepEqual(slots[8], before[8]);
+});
+
+test("multiple records are atomic and reject invalid modifiers, occupied slots and capacity overflow", () => {
+  const env = setup();
+  const itemIndex = module.entities.item_kinds.find(row => row.id === "itm_bread").index;
+  const add = overrides => plan(env, "inventory.addItem", { count: 2, itemIndex, ...overrides });
+  for (const invalid of [{ modifier: 255 }, { count: 29 }, { count: 0 }, { slot: 7 }, { slot: 31 }, { itemIndex: 0 }]) {
+    assert.equal(add(invalid).applicable, false);
+  }
+  assert.deepEqual(env.editor.dirtyPaths, []);
+  assert.deepEqual(add({ slot: 9 }).details.targets, [9, 0]);
+  assert.equal(execute(env, "inventory.addItem", { count: 2, itemIndex, slot: 9 }).applied, true);
+  assert.equal(player(env).inventory.inventory_items[0].hit_points, 0);
+  assert.equal(player(env).inventory.inventory_items[0].modifier, 0);
+  assert.equal(env.editor.undo(), true);
+  assert.deepEqual(player(env).inventory.inventory_items, original.troops[0].inventory.inventory_items);
 });

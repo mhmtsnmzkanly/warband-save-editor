@@ -1,5 +1,13 @@
 export const dictionaries = Object.freeze({
   tr: Object.freeze({
+    "add.placeholder": "Sistem kaydı. Kullanılabilir bir eşya seçin.",
+    "add.unknown": "Bu türün çanta alanları doğrulanmadı.",
+    "add.special": "Bu benzersiz veya özel amaçlı eşya için ek kanıt gerekiyor.",
+    "add.modifier": "İzin verilen bir özellik seçin.",
+    "add.durability": "Dayanıklılık yalnızca eksiz eşya için doğrulandı.",
+    "add.count": "Pozitif bir tam sayı girin.",
+    "add.space": "{needed} uygun boş yuva daha gerekli.",
+    "add.occupied": "Desteklenen çanta aralığında boş bir yuva seçin.",
     "dictionary.matched": "İçerik özeti ve kimlik sırası eşleşiyor · yalnızca inceleme",
     "dictionary.mismatch": "Sözlük uyuşmuyor · yalnızca inceleme · çelişkilere bakın",
     "dictionary.unverified": "Modül kimliği doğrulanmadı · yalnızca inceleme",
@@ -54,6 +62,14 @@ export const dictionaries = Object.freeze({
     "switch.failed": "Kopya kaydedilemedi. Boş alanı kontrol edip tekrar deneyin.",
   }),
   en: Object.freeze({
+    "add.placeholder": "System placeholder. Choose a playable item.",
+    "add.unknown": "No verified bag defaults for this item type.",
+    "add.special": "This unique or special-purpose item requires separate evidence.",
+    "add.modifier": "Select an allowed modifier.",
+    "add.durability": "Only plain items have verified durability here.",
+    "add.count": "Enter a positive whole number.",
+    "add.space": "Need {needed} more eligible empty slots.",
+    "add.occupied": "Choose an empty slot in the supported bag range.",
     "dictionary.matched": "Fingerprint and entity order match · inspection only",
     "dictionary.mismatch": "Dictionary mismatch · inspection only · see Conflicts",
     "dictionary.unverified": "Module identity unverified · inspection only",

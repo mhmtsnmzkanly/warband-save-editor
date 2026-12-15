@@ -5,3 +5,11 @@
 Existing move/swap/remove/equip/unequip/modifier actions remain available under their tested Native/player profile gates and explicit slot selection. No Add Item/spawn/duplicate action, automatic empty-slot selection, amount editor, or capacity display was added. Item defaults, stacking, requirement enforcement versus slot structural compatibility, and engine behavior still need actual campaign/source-linked validation. OE-06 and OE-10 remain OPEN.
 
 Evidence: `docs/v2/07-game-data-map.md`, `11-save-mapping-validation.md`, `21-inventory-resolver.md`; inventory UI/action regressions in the full suite. This package makes no gameplay-equivalent claim.
+
+## 2026-12-15 · Separate bag records
+
+The new inventory.addItem action supersedes the earlier registration decision for baseline Native bag slots. The [inventory reference](https://mountandblade.fandom.com/wiki/Inventory) reports 30 starting slots. The [Warband manual](https://forumcontent.paradoxplaza.com/public/29550/Warband_Manual_English.pdf#page=20) and local module_skills.py describe six extra slots per skill point. The editor uses the first 30 bag records and excludes bonus capacity until checked in a running game. This is a conservative range, not a measurement of the engine's current capacity.
+
+The Native fixture test checks unmodified troop inventory examples across categories. Eligible records have zero in the unknown byte. Plain shields and horses match the table hit points. Other supported types have zero stored hit points. Modified shields and horses can differ, so their creation is blocked. Empty records can retain old modifiers and hit points. The editor resets both using the selected definition and leaves the unknown byte untouched. Nonzero unknown bytes disqualify an empty slot.
+
+Food, ammunition and remaining uses still need controlled engine saves. Count creates independent records. It never sets stack amounts. Obtain before and after saves for buying one full item, consuming one unit, a partial refill and moving the item between slots. Record the displayed quantity at each step. Repeat with a modified shield and a horse to establish durability adjustments. Test additional capacity by filling the bag at two Inventory Management levels.
