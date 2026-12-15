@@ -8,7 +8,7 @@ export function createCheckpoint(report, { now = () => performance.now(), rest =
   let lastReport = -Infinity;
   return (phase, section, done, total) => {
     const time = now();
-    if (time - lastReport >= 125) {
+    if (!section?.startsWith("_") && time - lastReport >= 125) {
       report({ phase, section, done, total });
       lastReport = time;
     }

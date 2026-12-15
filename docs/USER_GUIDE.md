@@ -73,3 +73,7 @@ Use the same browser profile and storage location when reopening the standalone 
 **Manage modules** lists the saves using the selected version before removal. Choose a replacement for all listed saves or explicitly select **Inspect without a module**. Cancel keeps every link intact. To remove a missing binding, use **Change module** beside the affected save.
 
 Attaching different tables or WMMX to an open save links only that entry to the new version. Other saves keep their earlier version.
+
+## Opening progress
+
+The progress area above the status bar identifies the current step. Record counts refer to the named section. During a replacement, Cancel stops the pending worker and keeps the prior editor available. Cancelling an initial parse returns to the library. Cancelling an export during verification stops the download.

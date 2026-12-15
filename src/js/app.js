@@ -15,6 +15,7 @@ import { gameEnums } from "./enums.js";
 import { ExtensionRegistry } from "./extensions.js";
 import { createExampleExtension } from "./example-extension.js";
 import { generateWmmxFragments } from "./wmmx-generator.js";
+import { createOperationProgress } from "./operation-progress.js";
 import { createBindingDialog, createModulePicker } from "./module-library-ui.js";
 import { createSaveHistory, createSwitchGuard } from "./save-navigation.js";
 import { applyTextDictionary, translate } from "./i18n.js";
@@ -124,6 +125,7 @@ let uploadInProgress = false;
 
 const uiLocale = navigator.language.split("-")[0];
 applyTextDictionary(document, uiLocale);
+const cancelled = () => store.set("status", translate("progress.cancelled", uiLocale));
 const confirmSwitch = createSwitchGuard(document.querySelector("#switch-dialog"), () => exportSave({ localOnly: true }));
 
 const store = createStore({
@@ -551,6 +553,7 @@ document.addEventListener("click", (event) => {
   if (action === "undoModuleOverride") moveModuleDictionaryOverrideHistory(-1);
   if (action === "redoModuleOverride") moveModuleDictionaryOverrideHistory(1);
 });
+const startProgress = createOperationProgress(document.querySelector("#operation-progress"), key => translate(key, uiLocale));
 document.querySelector("#undo-action").addEventListener("click", () => applyHistory("undo"));
 document.querySelector("#redo-action").addEventListener("click", () => applyHistory("redo"));
 document.querySelector("#reset-action").addEventListener("click", resetChanges);
@@ -706,11 +709,15 @@ async function readSaveFile(file) {
   if (!await confirmSwitch(editorSession)) return;
   const readRequestGeneration = ++saveReadRequestGeneration;
   const generation = beginModuleAnalysisRequest();
+  const reading = startProgress("file", () => { ++saveReadRequestGeneration; cancelled(); });
   try {
     const selectedBytes = new Uint8Array(await file.arrayBuffer());
+    reading.finish();
     const stale = () => readRequestGeneration !== saveReadRequestGeneration || generation !== moduleAnalysisGeneration;
     if (stale()) return;
     const record = createLibraryRecord(selectedBytes, file.name, store.get("moduleName"), activeModuleFiles ?? {}, activeMetadataText);
+    const prepared = await prepareReplacement(selectedBytes, activeModule, activeMetadataText);
+    if (stale()) return;
     await putSaveRecord(record);
     const entries = await listSaveRecords();
     if (stale()) return;
@@ -720,10 +727,11 @@ async function readSaveFile(file) {
     activeSaveVersion = "original";
     activeSaveRecord = record;
     refreshSavedLibraryUI();
-    await displaySaveBytes(selectedBytes, file.name);
-  } catch (error) { showError(error); }
+    await displaySaveBytes(selectedBytes, file.name, prepared);
+  } catch (error) { if (generation === moduleAnalysisGeneration) showError(error); }
+  finally { reading.finish(); }
 }
-async function displaySaveBytes(selectedBytes, fileName) {
+async function displaySaveBytes(selectedBytes, fileName, prepared) {
   try {
     closeManagementViews();
     beginSaveSelection();
@@ -753,7 +761,7 @@ async function displaySaveBytes(selectedBytes, fileName) {
     });
     validationIssues = [];
     addDiagnostic("info", `Save header read: ${fileName} (${selectedBytes.byteLength.toLocaleString()} bytes, game version ${header.game_version}).`);
-    parseLoadedSave();
+    parseLoadedSave(prepared);
   } catch (error) { showError(error); }
 }
 
@@ -774,6 +782,7 @@ async function analyzeModuleFiles(texts, { metadataText = null, generation = ++m
   moduleAnalysisAbortController?.abort();
   const abortController = new AbortController();
   moduleAnalysisAbortController = abortController;
+  const progress = startProgress("module", () => { cancelModuleAnalysis(); cancelled(); });
   const files = Object.fromEntries(texts);
   if (metadataText !== null && !Object.keys(files).some((name) => name.toLowerCase().endsWith(".wmmx"))) files["selected.wmmx"] = metadataText;
   try {
@@ -805,10 +814,13 @@ async function analyzeModuleFiles(texts, { metadataText = null, generation = ++m
     if (generation !== moduleAnalysisGeneration || error?.name === "AbortError") return { ok: false, stale: true, missing: [], module: null };
     throw error;
   } finally {
+    progress.finish();
     if (moduleAnalysisAbortController === abortController) moduleAnalysisAbortController = null;
   }
 }
+let replacementController = null;
 function beginModuleAnalysisRequest() {
+  replacementController?.abort();
   moduleAnalysisAbortController?.abort();
   return ++moduleAnalysisGeneration;
 }
@@ -871,11 +883,15 @@ document.querySelector("#manage-modules").addEventListener("click", () => openMo
 async function stageUploadModuleFiles(files, moduleName = null) {
   if (!files.length) return;
   const generation = beginModuleAnalysisRequest();
+  const progress = startProgress("file", () => { beginModuleAnalysisRequest(); cancelled(); });
   try {
     const texts = new Map();
-    for (const file of selectModuleFiles(files)) {
+    const selected = selectModuleFiles(files);
+    for (const file of selected) {
       const name = file.name.toLowerCase();
       texts.set(name, decodeModuleText(name, new Uint8Array(await file.arrayBuffer())));
+      if (generation !== moduleAnalysisGeneration) return;
+      progress.update({ phase: "file", done: texts.size, total: selected.length });
     }
     const parsed = await analyzeModuleFiles(texts, { generation });
     if (parsed.stale) return;
@@ -896,7 +912,7 @@ async function stageUploadModuleFiles(files, moduleName = null) {
     document.querySelector("#upload-module-name").textContent = translate("panel.noUploadModule");
     document.querySelector("#add-save-entry").disabled = true;
     showError(error);
-  }
+  } finally { progress.finish(); }
 }
 
 async function stageUploadMetadataFile(file) {
@@ -941,13 +957,19 @@ function createLibraryRecord(bytes, fileName, moduleName, moduleFiles, metadataT
 async function addSaveToLibrary() {
   if (uploadInProgress || !pendingSaveFile || document.querySelector("#stored-module").disabled) return;
   uploadInProgress = true;
+  const file = pendingSaveFile;
+  const moduleFiles = pendingModuleFiles ?? {};
+  const moduleName = pendingModuleName ?? "No module selected";
+  let stopped = false;
+  const reading = startProgress("file", () => { stopped = true; cancelled(); });
   const button = document.querySelector("#add-save-entry"); button.disabled = true;
   try {
-    validateSaveFileSize(pendingSaveFile.size);
-    const bytes = new Uint8Array(await pendingSaveFile.arrayBuffer());
-    const moduleFiles = pendingModuleFiles ?? {};
+    validateSaveFileSize(file.size);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (stopped || file !== pendingSaveFile) return;
+    reading.finish();
     const metadata = Object.entries(moduleFiles).find(([name]) => name.endsWith(".wmmx"))?.[1] ?? null;
-    const record = createLibraryRecord(bytes, pendingSaveFile.name, pendingModuleName ?? "No module selected", moduleFiles, metadata);
+    const record = createLibraryRecord(bytes, file.name, moduleName, moduleFiles, metadata);
     await putSaveRecord(record);
     savedRecords = await listSaveRecords(); refreshSavedLibraryUI();
     pendingSaveFile = null; modulePicker.reset();
@@ -956,7 +978,7 @@ async function addSaveToLibrary() {
     document.querySelector("#upload-module-name").textContent = translate("panel.noUploadModule");
     navigateToSavedVersion(record.id, "original", true);
   } catch (error) { showError(error); button.disabled = false; }
-  finally { uploadInProgress = false; }
+  finally { reading.finish(); uploadInProgress = false; button.disabled = !pendingSaveFile; }
 }
 
 function refreshSavedLibraryUI() {
@@ -1019,6 +1041,8 @@ async function openSavedVersion(id, version = "original", replace = true) {
     const data = version === "modified" ? record.modifiedBytes : record.originalBytes;
     const bytes = new Uint8Array(data).slice(); // Worker transfer detaches the parsing buffer.
     parseSaveHeader(bytes);
+    const prepared = await prepareReplacement(bytes, moduleResult?.module, record.metadataText);
+    if (generation !== moduleAnalysisGeneration) return false;
     if (replace !== null) setSaveAddress(record.id, version, replace);
     resolverContextManager.clear();
     activeSaveId = record.id; activeSaveVersion = version; activeSaveRecord = record; activeModule = moduleResult?.module ?? null; activeModuleFiles = moduleResult?.files ?? null; activeRawInterpretation = null;
@@ -1029,7 +1053,7 @@ async function openSavedVersion(id, version = "original", replace = true) {
 
     refreshSavedLibraryUI();
     addDiagnostic("info", `Opened saved entry ${record.id} (${version}).`);
-    await displaySaveBytes(bytes, version === "modified" ? (record.modifiedFileName ?? record.fileName.replace(/\.sav$/i, "") + "-edited.sav") : record.fileName);
+    await displaySaveBytes(bytes, version === "modified" ? (record.modifiedFileName ?? record.fileName.replace(/\.sav$/i, "") + "-edited.sav") : record.fileName, prepared);
     return true;
   } catch (error) {
     if (generation !== moduleAnalysisGeneration) return;
@@ -1141,6 +1165,8 @@ async function attachModule(texts, moduleName, generation) {
   const moduleFiles = result.files;
   const metadataText = Object.entries(moduleFiles).find(([name]) => name.endsWith(".wmmx"))?.[1] ?? null;
   const record = activeSaveRecord;
+  const prepared = await prepareReplacement(saveBytes, result.module, metadataText);
+  if (generation !== moduleAnalysisGeneration) return;
   if (record) {
     const moduleId = await storeModule(moduleName, moduleFiles, metadataText);
     if (generation !== moduleAnalysisGeneration) return;
@@ -1169,7 +1195,7 @@ async function attachModule(texts, moduleName, generation) {
   store.set("status", `Module loaded: ${moduleName}.`);
   addDiagnostic("info", `Module loaded: ${moduleName}.`);
   refreshPlayerViewModel();
-  if (saveBytes) parseLoadedSave();
+  if (saveBytes) parseLoadedSave(prepared);
   else updateEditorControls();
 }
 
@@ -1221,17 +1247,45 @@ document.addEventListener("drop", async (event) => {
   await readSaveFile(file);
 });
 
-async function parseLoadedSave() {
+// Keep a working editor and its original buffer intact until the next worker
+// has finished verification. Only the candidate copy is transferred.
+async function prepareReplacement(bytes, module, metadata) {
+  if (!editorSession || !bytes) return null;
+  const controller = new AbortController();
+  replacementController = controller;
+  const progress = startProgress("read", () => { beginModuleAnalysisRequest(); cancelled(); });
+  const source = editorSession;
+  const revision = source.pendingEdits;
+  try {
+    const moduleData = module ? createSaveWorkerModuleData(module, metadata) : null;
+    const result = await processSaveInWorker(bytes.slice(), moduleData, controller.signal, progress.update);
+    if (!result.ok || result.equal === false) throw new Error(result.error?.message ?? "Save verification failed.");
+    const encode = edits => JSON.stringify(edits, (_key, item) => typeof item === "bigint" ? item + "n" : item);
+    if (editorSession !== source || encode(source.pendingEdits) !== encode(revision)) {
+      throw new Error("Edits changed during loading. Select the save again.");
+    }
+    return result;
+  } finally {
+    if (replacementController === controller) replacementController = null;
+    progress.finish();
+  }
+}
+
+async function parseLoadedSave(prepared = null) {
   if (!saveBytes) return;
   const bytes = saveBytes;
   const moduleAtStart = activeModule;
   const selectionGeneration = saveSelectionGeneration;
   const parseGeneration = ++activeParseGeneration;
-  const moduleData = moduleAtStart ? createSaveWorkerModuleData(moduleAtStart, activeMetadataText) : null;
+  const moduleData = !prepared && moduleAtStart ? createSaveWorkerModuleData(moduleAtStart, activeMetadataText) : null;
+  const progress = startProgress(prepared ? "render" : "read", prepared ? null : () => {
+    resetToLibrary();
+    cancelled();
+  });
   saveBytes = null;
   store.set("status", "Parsing and verifying save in background…");
   try {
-    const result = await processSaveInWorker(bytes, moduleData, saveTasks.signal);
+    const result = prepared ?? await processSaveInWorker(bytes, moduleData, saveTasks.signal, progress.update);
     if (selectionGeneration !== saveSelectionGeneration) return;
     saveBytes = new Uint8Array(result.buffer);
     if (parseGeneration !== activeParseGeneration || moduleAtStart !== activeModule) {
@@ -1252,13 +1306,16 @@ async function parseLoadedSave() {
       addDiagnostic("warning", `Module-independent raw parsing remained opaque (${result.reason}; ${result.candidatesTried ?? 0} candidates). Original save bytes were preserved.`);
       return;
     }
+    progress.update({ phase: "render" });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    if (selectionGeneration !== saveSelectionGeneration || parseGeneration !== activeParseGeneration) return;
     activeRawInterpretation = result.rawMode ? result.interpretation : null;
     presentParsedSave({ equal: result.equal, difference: result.difference, parsed: { game: result.game } }, result.validationIssues, activeRawInterpretation);
   } catch (error) {
     if (selectionGeneration !== saveSelectionGeneration) return;
     if (bytes.byteLength) saveBytes = bytes;
     showSaveParseError(error);
-  }
+  } finally { progress.finish(); }
 }
 
 function presentParsedSave(check, issues, rawInterpretation = null) {
@@ -3632,7 +3689,13 @@ async function exportSave({ localOnly = false } = {}) {
   const sourceSession = editorSession;
   const sourceModule = activeModule;
   const sourceGeneration = saveSelectionGeneration;
-  const { signal } = saveTasks;
+  const exportController = new AbortController();
+  const signal = exportController.signal;
+  const selection = saveTasks.signal;
+  const abortExport = () => exportController.abort();
+  selection.addEventListener("abort", abortExport, { once: true });
+  const progress = startProgress("export", () => { abortExport(); cancelled(); });
+  const onProgress = progress.update;
   const edits = sourceSession.pendingEdits;
   const initialValidation = sourceSession.validationWarnings();
   exportInProgress = true;
@@ -3643,6 +3706,7 @@ async function exportSave({ localOnly = false } = {}) {
     const blockingIssues = extensionIssues.filter((issue) => issue.severity === "error");
     if (blockingIssues.length) throw new Error(blockingIssues.map((issue) => `${issue.validatorId}: ${issue.message}`).join("; "));
     const ensureSnapshotCurrent = () => {
+      signal.throwIfAborted();
       const encode = (value) => JSON.stringify(value, (_key, item) => typeof item === "bigint" ? `${item}n` : item);
       if (activeSaveRecord !== sourceRecord || editorSession !== sourceSession || activeModule !== sourceModule || saveSelectionGeneration !== sourceGeneration || encode(sourceSession.pendingEdits) !== encode(edits)) {
         throw new Error("The save or edits changed while the verified copy was being prepared. Please export again.");
@@ -3650,8 +3714,8 @@ async function exportSave({ localOnly = false } = {}) {
     };
     ensureSnapshotCurrent();
     const result = activeRawInterpretation
-      ? await exportRawSaveInWorker(saveBytes.slice(), { interpretation: activeRawInterpretation, edits, signal })
-      : await exportSaveInWorker(saveBytes.slice(), { moduleData: createSaveWorkerModuleData(sourceModule, activeMetadataText), edits, initialValidation, signal });
+      ? await exportRawSaveInWorker(saveBytes.slice(), { interpretation: activeRawInterpretation, edits, signal, onProgress })
+      : await exportSaveInWorker(saveBytes.slice(), { moduleData: createSaveWorkerModuleData(sourceModule, activeMetadataText), edits, initialValidation, signal, onProgress });
     ensureSnapshotCurrent();
     if (!result.ok) throw new Error(result.error?.message ?? "The background export failed.");
     const output = new Uint8Array(result.output);
@@ -3678,6 +3742,8 @@ async function exportSave({ localOnly = false } = {}) {
     return false;
   }
   finally {
+    progress.finish();
+    selection.removeEventListener("abort", abortExport);
     exportInProgress = false;
     if (editorSession === sourceSession) refreshInspector();
     updateEditorControls();

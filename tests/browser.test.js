@@ -1469,3 +1469,45 @@ test("late open and export responses cannot replace a newer save or its status",
     assert.ok(await parsed.isVisible(), await page.locator(".statusbar").innerText());
   } finally { await browser.close(); }
 });
+
+test("real worker progress can be cancelled without replacing the active Native editor", async () => {
+  const browser = await chromium.launch(chromiumLaunchOptions());
+  try {
+    const page = await browser.newPage({ offline: true });
+    await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+    await page.locator("#module-files-manual").setInputFiles(REQUIRED_MODULE_FILES.map(name => resolve(nativeModuleDir, name)));
+    await page.locator(".statusbar").getByText(/Module ready/).waitFor();
+    await page.locator("#save-file").setInputFiles(nativeSavePath);
+    await page.locator("#add-save-entry").click();
+    await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+    const original = page.url();
+    await page.locator('[data-on-click="playerCharacter"]').click();
+    const gold = page.locator(".stat-summary").filter({ hasText: "Gold" }).getByText("280", { exact: true });
+    await gold.waitFor();
+    await page.evaluate(() => {
+      const panel = document.querySelector("#operation-progress");
+      const observer = new MutationObserver(() => {
+        const text = panel.querySelector("output").textContent;
+        if (panel.hidden || !/Reading save.*\d+ \/ \d+/.test(text)) return;
+        observer.disconnect();
+        const begin = performance.now();
+        panel.querySelector("button").click();
+        requestAnimationFrame(() => {
+          window.cancelResult = { text, hidden: panel.hidden, ms: performance.now() - begin };
+        });
+      });
+      observer.observe(panel, { subtree: true, childList: true });
+    });
+    await dropSave(page, "cancelled.sav");
+    await page.waitForFunction(() => window.cancelResult);
+    const result = await page.evaluate(() => window.cancelResult);
+    console.log("Native cancellation", result);
+    assert.ok(result.ms < 500 && result.hidden);
+    await page.locator(".statusbar").getByText(/Operation cancelled/).waitFor();
+    assert.equal(page.url(), original);
+    assert.equal(await page.locator('#save-version-select option[value$="|original"]').count(), 1);
+    await gold.waitFor();
+    await page.getByRole("button", { name: "+1,000" }).click();
+    await page.locator(".stat-summary").filter({ hasText: "Gold" }).getByText("1,280", { exact: true }).waitFor();
+  } finally { await browser.close(); }
+});

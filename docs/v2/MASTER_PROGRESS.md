@@ -1,3 +1,5 @@
+**2026-12-15** Module-backed reads and writes pause between record batches. Progress uses worker counts. The cancellation test measured 6.8 ms from the click to the next paint callback and edited the retained Native session. The separate Big Diff editing and export test passed in 98.33 seconds.
+
 **2026-12-15** Attaching tables or WMMX now persists an independent module version. WMMX attachment and raw export followed by module attachment passed together in 38.14 seconds.
 
 **2026-12-15** Module management shows linked saves and requires explicit reassignment or detachment before removing a used version. The transaction rejects changed link sets. Five translation and library checks passed in 13.52 seconds.
