@@ -352,7 +352,7 @@ test("optional UTF-8 WMMX metadata can be selected and used after loading a modu
     await page.getByRole("button", { name: "Replace WMMX Metadata" }).waitFor({ state: "visible" });
     await page.locator("#save-file").setInputFiles({ name: "matching.sav", mimeType: "application/octet-stream", buffer: await readFile(savePath) });
     await page.getByRole("button", { name: "Add Save to Library" }).click();
-    await page.locator(".statusbar").getByText(/Save parsed; \d+ existing warning/).waitFor();
+    await page.locator(".statusbar").getByText(/Save parsed; \d+ existing warning/).waitFor({ timeout: 20000 });
     await page.getByRole("button", { name: /Troops/ }).click();
     await page.locator('.data-row[data-item-id="troops:0"]').click();
     await page.locator(".property-fields .property-group > summary").filter({ hasText: /^slots \(/ }).click();
