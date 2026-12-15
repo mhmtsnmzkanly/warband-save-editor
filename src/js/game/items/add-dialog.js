@@ -11,13 +11,14 @@ export function createAddItemDialog({ t, preview }) {
   const previous = dialog.querySelector("[data-prev]");
   const next = dialog.querySelector("[data-next]");
   const pageSize = 80;
-  let catalog, free, blocked, offset, matches;
+  const verified = form.elements.verified;
+  let examples, catalog, free, blocked, offset, matches;
 
   function check() {
     const definition = item.value ? catalog.getByIndex(Number(item.value)) : null;
     const defaults = definition && itemRecordDefaults(definition, Number(modifier.value));
     const needed = Number(count.value) - free.length;
-    const problem = !definition ? t("add.empty") : blocked || (defaults.error && t("add." + defaults.error))
+    const problem = !definition ? t("add.empty") : blocked || (examples && !examples.has(definition.index) && t("add.unobserved")) || (defaults.error && t("add." + defaults.error))
       || (!count.validity.valid && t("add.count")) || (needed > 0 && t("add.space", { needed }));
     submit.disabled = Boolean(problem);
     note.textContent = problem || t("add.summary", { name: definition.displayName, count: count.value, slot: slot.value });
@@ -28,7 +29,7 @@ export function createAddItemDialog({ t, preview }) {
     modifier.replaceChildren();
     for (const option of definition?.modifiers ?? []) {
       const row = new Option(option.name.replace(/^imod_/, "").replaceAll("_", " "), option.value);
-      row.disabled = Boolean(itemRecordDefaults(definition, option.value).error);
+      row.disabled = (examples && option.value !== 0) || Boolean(itemRecordDefaults(definition, option.value).error);
       modifier.add(row);
     }
     modifier.value = "0";
@@ -51,13 +52,14 @@ export function createAddItemDialog({ t, preview }) {
   }
   function filter() {
     matches = catalog.search({ query: search.value, category: category.value, sort: "index", includeSystem: true });
+    if (examples && verified.checked) matches = matches.filter(row => examples.has(row.index));
     offset = 0;
     render();
   }
 
   previous.onclick = () => { offset = Math.max(0, offset - pageSize); render(); };
   next.onclick = () => { offset += pageSize; render(); };
-  search.oninput = category.onchange = filter;
+  verified.onchange = search.oninput = category.onchange = filter;
   item.onchange = selectItem;
   count.oninput = slot.onchange = modifier.onchange = check;
   dialog.querySelector("[data-close]").onclick = () => dialog.close();
@@ -65,7 +67,7 @@ export function createAddItemDialog({ t, preview }) {
     event.preventDefault();
     check();
     if (submit.disabled) return;
-    const failure = preview({ itemIndex: Number(item.value), count: Number(count.value), slot: Number(slot.value), modifier: Number(modifier.value) });
+    const failure = preview({ itemIndex: Number(item.value), count: Number(count.value), slot: Number(slot.value), modifier: Number(modifier.value) }, Boolean(examples));
     if (failure) { note.textContent = failure; return; }
     dialog.close();
     requestAnimationFrame(() => {
@@ -74,8 +76,11 @@ export function createAddItemDialog({ t, preview }) {
       panel.querySelector("button").focus({ preventScroll: true });
     });
   };
-  dialog.addEventListener("close", () => { catalog = matches = null; });
-  return ({ module, troop, enabled, selected }) => {
+  dialog.addEventListener("close", () => { examples = catalog = matches = null; });
+  return ({ module, troop, enabled, selected, observed }) => {
+    examples = observed;
+    verified.checked = false;
+    dialog.querySelector("[data-observed]").hidden = !examples;
     catalog = createItemCatalog(module);
     if (!catalog.available) return;
     blocked = enabled ? "" : t("add.blocked");

@@ -1,6 +1,7 @@
 import { openTransferReview } from "./game/actions/transfer-review.js";
 import { partyStrength, nobleForces } from "./game/resolvers/forces.js";
 import { openRosterDialog } from "./game/actions/roster-dialog.js";
+import { observedBagEvidence } from "./game/items/observed.js";
 import { createAddItemDialog } from "./game/items/add-dialog.js";
 import { allowsIndependentFields } from "./game/profiles/capabilities.js";
 import { createStore, mount } from "lime-csr-js";
@@ -456,7 +457,7 @@ mount({
     inventoryPreviewReplace() { previewInventoryAction("equipment.replaceItem", { equipmentSlot: store.get("inventoryEquipmentTarget"), inventorySlot: store.get("inventorySelectedSlot") }); },
     inventoryPreviewModifier() { previewInventoryAction(store.get("inventorySelectedIsEquipment") ? "equipment.setModifier" : "inventory.setModifier", store.get("inventorySelectedIsEquipment") ? { equipmentSlot: store.get("inventoryEquipmentTarget"), modifier: Number(store.get("inventoryModifierDraft")) } : { slot: store.get("inventorySelectedSlot"), modifier: Number(store.get("inventoryModifierDraft")) }); },
     inventoryApplyPreview() { applyInventoryPreview(); },
-    inventoryCancelPreview() { store.batch(() => { store.set("inventoryActionPreview", null); store.set("inventoryActionMessage", "Preview cancelled; no save data was changed."); store.set("inventoryActionError", false); }); },
+    inventoryCancelPreview() { store.batch(() => { store.set("inventoryActionPreview", null); store.set("inventoryActionMessage", translate("add.cancelled", uiLocale)); store.set("inventoryActionError", false); }); },
     inventoryValidateTarget({ element }) { store.set("inventoryTargetSlot", element.value); },
   },
 });
@@ -1353,6 +1354,8 @@ async function parseLoadedSave(prepared = null) {
 function presentParsedSave(check, issues, rawInterpretation = null) {
   try {
     game = check.parsed.game;
+    store.set("inventoryActionPreview", null);
+    store.set("inventoryActionMessage", "");
     try {
       activeProfileEvaluation = gameProfileRegistry.evaluate({ profileId: "native", game, module: activeModule, metadata: activeModule?.metadata ?? null });
       extensions.emit("profile:evaluated", activeProfileEvaluation.compatibility);
@@ -2676,9 +2679,9 @@ function selectEquipmentSlot(slot) {
 function inventoryActionRows(plan) {
   return plan.changes.map((change) => {
     const path = change.path.join("."), field = change.path.at(-1);
-    const value = (input) => field === "item_kind_id" && input >= 0 ? activeItemCatalog?.getByIndex(input)?.displayName ?? `Item ${input}` : String(input);
+    const value = (input) => field === "item_kind_id" && input >= 0 ? (plan.actionId === "inventory.copyObserved" ? activeModule.entities.item_kinds[input]?.id : activeItemCatalog?.getByIndex(input)?.displayName) ?? `Item ${input}` : String(input);
     const slot = change.path.at(-2);
-    if (plan.actionId === "inventory.addItem") return { path, label: `#${slot} · ${field}`, before: value(change.before), after: value(change.value) };
+    if (plan.details?.targets) return { path, label: `#${slot} · ${field}`, before: value(change.before), after: value(change.value) };
     return { path, label: field === "item_kind_id" ? "Item" : field === "_1" ? "Raw field" : field === "hit_points" ? "Raw hit points" : "Modifier", before: value(change.before), after: value(change.value) };
   });
 }
@@ -2707,12 +2710,14 @@ for (const dialog of document.querySelectorAll("#add-item-dialog, #roster-dialog
 
 const openAddItem = createAddItemDialog({
   t: (key, values) => translate(key, uiLocale, values),
-  preview: params => previewInventoryAction("inventory.addItem", { ...params, locale: uiLocale }),
+  preview: (params, copy) => previewInventoryAction(copy ? "inventory.copyObserved" : "inventory.addItem", { ...params, locale: uiLocale }),
 });
 document.querySelector("#add-item").addEventListener("click", () => {
-  const index = store.get("inventoryVm")?.troopIndex;
+  const native = Boolean(editorSession && store.get("inventoryActionsEnabled"));
+  const observed = editorSession && !native ? observedBagEvidence(game, activeModule, editorSession.dirtyPaths) : null;
+  const index = observed ? 0 : store.get("inventoryVm")?.troopIndex;
   openAddItem({ module: activeModule, troop: game?.troops?.[index],
-    enabled: Boolean(editorSession && store.get("inventoryActionsEnabled")),
+    enabled: native || Boolean(observed), observed,
     selected: store.get("itemCatalogSelected") });
 });
 
@@ -2722,7 +2727,7 @@ function previewInventoryAction(actionId, params) {
     if (!plan.applicable) throw new Error(plan.failures.join(" ") || "This inventory action is unavailable.");
     store.batch(() => {
       store.set("inventoryActionPreview", { plan, rows: inventoryActionRows(plan), warnings: plan.warnings.map((text, index) => ({ id: `warning-${index}`, text })) });
-      store.set("inventoryActionMessage", "Review the item transfer. Save data has not changed.");
+      store.set("inventoryActionMessage", "");
       store.set("inventoryActionError", false);
     });
   } catch (error) {

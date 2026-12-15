@@ -306,6 +306,8 @@
         <div class="player-screen inventory-screen" data-show="playerSectionInventory">
           <div class="player-screen-heading inventory-heading"><div><span class="eyebrow" data-i18n="player.inventoryEquipment">Inventory &amp; Equipment</span><h1 data-text="inventoryVm.name"></h1><p class="player-subtitle" data-text="inventoryVm.summary"></p></div><button class="secondary-button" id="add-item" type="button" data-i18n="add.title">Add item</button><div class="wealth-badge"><span data-i18n="player.gold">Gold</span><strong data-text="inventoryVm.gold"></strong></div></div>
           <div class="compatibility-notice" data-show="inventoryVm.showCompatibilityNotice"><span class="notice-icon">!</span><span data-text="inventoryVm.compatibilityNotice"></span></div>
+                <p class="action-feedback" data-class-error="inventoryActionError" data-text="inventoryActionMessage" data-show="inventoryActionMessage"></p>
+                <div class="inventory-action-preview" data-show="inventoryActionPreview"><strong data-i18n="add.review">Preview — no save data changed</strong><div class="action-preview-rows"><for data-live each="inventoryActionPreview.rows" as="row" key="path"><div><span data-text="row.label"></span><code data-text="row.before"></code><b>→</b><code data-text="row.after"></code></div></for></div><ul data-show="inventoryActionPreview.warnings.length"><for data-live each="inventoryActionPreview.warnings" as="warning" key="id"><li data-text="warning.text"></li></for></ul><div class="action-preview-buttons"><button type="button" class="primary-button" data-i18n="roster.apply" data-on-click="inventoryApplyPreview">Apply</button><button type="button" class="secondary-button" data-i18n="switch.cancel" data-on-click="inventoryCancelPreview">Cancel</button></div></div>
           <div class="player-unavailable" data-show="inventoryVm.unavailable"><div class="empty-state-icon">?</div><h2 data-i18n="player.inventoryUnavailable">Inventory unavailable</h2><partial name="empty-state" data="playerEmptyState"><span slot="detail" data-text="inventoryVm.unavailableMessage"></span><button slot="detail" class="secondary-button" type="button" data-on-click="openPlayerRawFallbackView" data-i18n="player.openRawData">Open raw data</button></partial></div>
           <div class="player-content" data-show="inventoryVm.available">
             <section class="player-section equipment-section">
@@ -351,8 +353,6 @@
                   <label>Modifier <select data-model="inventoryModifierDraft"><for data-live each="selectedInventoryModifiers" as="modifier" key="value"><option value="${modifier.value}" data-text="modifier.name"></option></for></select></label>
                   <button type="button" class="secondary-button" data-inventory-action data-on-click="inventoryPreviewModifier" data-show="inventorySelectionAvailable">Change modifier</button>
                 </div>
-                <p class="action-feedback" data-class-error="inventoryActionError" data-text="inventoryActionMessage" data-show="inventoryActionMessage"></p>
-                <div class="inventory-action-preview" data-show="inventoryActionPreview"><strong>Preview — no save data changed</strong><div class="action-preview-rows"><for data-live each="inventoryActionPreview.rows" as="row" key="path"><div><span data-text="row.label"></span><code data-text="row.before"></code><b>→</b><code data-text="row.after"></code></div></for></div><ul data-show="inventoryActionPreview.warnings.length"><for data-live each="inventoryActionPreview.warnings" as="warning" key="id"><li data-text="warning.text"></li></for></ul><div class="action-preview-buttons"><button type="button" class="primary-button" data-on-click="inventoryApplyPreview">Apply</button><button type="button" class="secondary-button" data-on-click="inventoryCancelPreview">Cancel</button></div></div>
                 <p class="inventory-caution">Apply changes the in-memory save model as one undoable edit. Export Save writes a new file; the original is never overwritten.</p>
               </section>
             </section>
@@ -641,6 +641,10 @@
       <div class="add-item-fields">
         <label><span data-i18n="add.search">Name, ID or category</span><input name="search" type="search" autofocus></label>
         <label><span data-i18n="add.category">Category</span><select name="category"></select></label>
+      </div>
+      <div data-observed hidden>
+        <p class="muted" data-i18n="add.observed"></p>
+        <label><input type="checkbox" name="verified"> <span data-i18n="add.verified"></span></label>
       </div>
       <select name="item" size="7" data-i18n-aria-label="add.catalog"></select>
       <div class="add-item-pages">

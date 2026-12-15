@@ -9,7 +9,7 @@ Yerel çalışma dalı `main`. Başlangıç ve son uzak kontrol `ae18a10`. Gönd
 | 03 | Tekilleştirme, kesintili taşıma, sürüm bağlama, silme ve tarayıcı yeniden başlatma çevrimdışı sınandı. | d7b38d3, f9eff89, 1b4a162, 5272e95 |
 | 04 | Aşamalı okuma, doğrulama, önbellek ve iptal. Aşağıdaki ölçümler farklı çalıştırmalardır. Bazı tabloların analizi tek adımda kalıyor. | fcc8735, 6d24986, 03dbabb, c7326c0, aa17eb3, 2b16f92, e383a65, 65f793a, 52eda49, db305a7, e767a08, 446a41e, e49a04e, e906e79 |
 | 05 | Eşya kimliği uyuşmazlığında 57 yeteneğin 41’i açık kaldı. JSON özeti ve kimlik sırası denetlendi. | 8d51ca4, ad9ec6a |
-| 06 | Native ve Big Diff katalogları 620 ve 1.035 kimlikle karşılaştırıldı. Sekiz kategoride ekleme, geri alma ve tekrar okuma doğrulandı. Big Diff yazma, yığın miktarı ve ek kapasite açık. | 9b26a48, 862b7e4, f4d4e20 |
+| 06 | Native ve Big Diff katalogları 620 ve 1.035 kimlikle karşılaştırıldı. Sekiz kategoride ekleme, geri alma ve tekrar okuma doğrulandı. Big Diff’te sade ticari örnekle iki kopya ekleme ve dışa aktarma geçti. Yığın miktarı ve ek kapasite açık. | a28d0d7, 9b26a48, 862b7e4, f4d4e20 |
 | 07 | Native’de 10 milis ekleme, 4 asker terfisi, tümünü terfi ettirme, yaralı sınırı ve kapasite sınandı. Doğrudan düzenleme ücret almıyor. Oyun içi görünüm ve deneyim kuralları açık. | 5d98644, 8caa1a0, 85f08d5 |
 | 08 | Karşılıklı sayaçlar, lord, saha partisi, mülk ve garnizonlar. Harlaus ve Praven arasında arama ve seçim korundu. Savaş ve devir yalnızca inceleme aşamasında. | 4411ff3, c7f045b, 7f1545e, a55f0b7 |
 | 09 | Çevrimdışı iki kayıt, ekmek, asker, terfi, mülk, dışa aktarma ve tekrar açma. Türkçe, klavye, 390 piksel diyalog, uzun ad ve iki tema. | 124cac0, ee6f428, 2ddb991 |
@@ -24,6 +24,8 @@ Yerel çalışma dalı `main`. Başlangıç ve son uzak kontrol `ae18a10`. Gönd
 - Ölçüm tablosundaki işlemci yüzdeleri bir çekirdeğe göredir. 100 ms örnekleme aralığında gözlenen tepe yükü tarayıcı ve sunucu yükünden etkilenir. İlk açılıştaki ve yeniden açılıştaki toplam yoğun süre her iki örnekte düştü. Big Diff yeniden açılış tepe değeri her denemede düşmedi.
 
 ## Oyunda ayrıca sınanacaklar
+
+`big-diff-module` ve `tests/fixtures/sg00-big-diff-module.sav` ile Eşya ekle → Yalnızca uygun örneği olanlar → itm_white_gambeson1 seçin. İki kopyayı dışa aktarın. Diplomacy 4.litdum 1.7’de 12 ve 13. indekslerde iki sade eşya beklenir. Oyunda yeniden kaydettikten sonra kontrol edin.
 
 `tests/fixtures/native_sav_and_module/sg00.sav` ve eşleşen Native modülüyle bağımsız bir kopya kullanın. Ekmek ekleyin, 10 Svadya milisinin 4’ünü avcı yapın. Kopyayı oyunda açınca bir adet daha ekmek, altı milis ve dört avcı beklenir. Savaşta görünümleri, sonraki gün ücretleri ve yeni kayıt sonrası askerleri karşılaştırın. Savaş ilanı ve mülk devri için OE-01’deki ayrı oyun kayıtları gerekiyor. Oyundaki geçişler, editörün dosyayı yeniden okuyabilmesiyle doğrulanamaz.
 
