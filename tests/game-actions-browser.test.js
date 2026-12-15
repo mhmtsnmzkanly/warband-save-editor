@@ -100,8 +100,8 @@ test("Player actions edit through Game Actions with preview, undo/redo, profile 
     assert.equal(reparsed.equal, true, "worker-exported action edits retain a byte-exact serializer round-trip");
     assert.equal(reparsed.parsed.game.troops[0].inventory.gold, 4294967295);
     assert.deepEqual(reparsed.parsed.game.troops[0].attributes, { strength: 14, agility: 12, intelligence: 13, charisma: 10 });
-    page.on("dialog", (dialog) => dialog.accept());
     await page.locator("#save-file").setInputFiles(join(fixtureDir, "sg00.sav"));
+    await page.locator("#switch-dialog button[value=discard]").click();
     await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
     await page.getByRole("button", { name: "Character", exact: true }).click();
     await page.locator(".stat-summary").filter({ hasText: "Gold" }).getByText("280", { exact: true }).waitFor();

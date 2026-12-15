@@ -578,6 +578,19 @@
       <div id="inspector-window-list" class="tool-list"></div>
     </dialog>
   </template>
+  <dialog id="switch-dialog" class="tool-dialog save-delete-dialog" aria-labelledby="switch-title" aria-describedby="switch-help">
+    <form method="dialog">
+      <div class="tool-dialog-heading"><div>
+        <h2 id="switch-title" data-i18n="switch.title">Unsaved changes</h2>
+        <p id="switch-help" data-i18n="switch.help">Saving replaces the Modified copy in this browser. Original stays unchanged.</p>
+      </div></div>
+      <div class="save-delete-actions">
+        <button value="cancel" autofocus data-i18n="switch.cancel">Cancel</button>
+        <button value="discard" class="danger-button" data-i18n="switch.discard">Discard and switch</button>
+        <button value="save" data-i18n="switch.save">Save and switch</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="delete-save-dialog" class="tool-dialog save-delete-dialog" aria-labelledby="delete-save-title" aria-describedby="delete-save-help">
     <div class="tool-dialog-heading">
       <div><h2 id="delete-save-title" data-i18n="dialog.deleteSaveTitle">Remove saved game?</h2><p id="delete-save-help" data-i18n="dialog.deleteSaveHelp">This removes the saved entry and its modified copy from this browser. It does not delete the original save file on your device.</p></div>

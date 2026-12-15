@@ -1,3 +1,5 @@
+**2026-12-15** Dirty navigation now uses a shared save, discard or cancel dialog. Six targeted browser and dictionary checks passed together. Verified Native gold 280 → 450 across history, selector, drop cancellation, module cancellation and simulated IndexedDB failure. Next verify superseded worker results.
+
 **2026-12-15** Standalone build passed. Separate serial runs passed 24 core tests, 2 startup/license checks, 3 library transitions and 2 persistence/export checks (drop repeated with SHA-256 assertions). Pages disabled on GitHub. Build checks run independently of deployment. Next work is unsaved navigation across selector, history, drop and module replacement. See OPEN_EVIDENCE.md.
 
 **Runtime metadata update (2026-12-11):** Removed the bundled `Native.wmmx` fallback and its UI action. The sample remains only at `tests/fixtures/native_sav_and_module/Native.wmmx` for parser/profile tests. Runtime module parsing and generated ModuleDictionary do not require WMMX; users may still supply a matching WMMX file. Build succeeds; the full test suite was not rerun after this change.

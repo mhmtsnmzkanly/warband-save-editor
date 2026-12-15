@@ -51,3 +51,14 @@ Browser parsing and byte-round-trip checks do not prove that Warband will load a
 Dropping a .sav creates a separate browser library entry using the current module, if any.
 Check the selected name before editing. Choose Manage Saves from Character or All Kingdoms
 to return to the saved games list and upload panel. Clearing browser storage removes local copies.
+
+## Switching with unsaved changes
+
+Selecting another save, opening the library, using browser history within the editor,
+dropping a file or replacing module data prompts you when there are edits.
+
+- **Save and switch** verifies the edits and replaces the current entry's Modified copy locally. It does not download a file. Select Modified to resume that version.
+- **Discard and switch** leaves the stored versions untouched and leaves the edit session.
+- **Cancel** or Escape keeps the current session. If verification or storage fails, the editor stays open with your edits. Check the status bar and available storage before retrying.
+
+Use Export Save to keep a separate file outside the browser.

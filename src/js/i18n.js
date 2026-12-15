@@ -1,5 +1,15 @@
 export const dictionaries = Object.freeze({
+  tr: Object.freeze({
+    "switch.title": "Kaydedilmemiş değişiklikler",
+    "switch.help": "Kaydettiğinizde bu tarayıcıdaki düzenlenmiş kopya güncellenir. Orijinal korunur.",
+    "switch.cancel": "İptal", "switch.discard": "Değişiklikleri sil ve geç", "switch.save": "Kaydet ve geç",
+    "switch.failed": "Kopya kaydedilemedi. Boş alanı kontrol edip tekrar deneyin.",
+  }),
   en: Object.freeze({
+    "switch.title": "Unsaved changes",
+    "switch.help": "Saving replaces the Modified copy in this browser. Original stays unchanged.",
+    "switch.cancel": "Cancel", "switch.discard": "Discard and switch", "switch.save": "Save and switch",
+    "switch.failed": "Could not save the copy. Check available storage and try again.",
     "brand.name": "M&B Warband Save Editor",
     "toolbar.activeSave": "Save", "toolbar.selectSavedGame": "Select a saved game", "toolbar.noSaves": "No saved games", "toolbar.manageSaves": "Add or manage saves…",
     "toolbar.selectModule": "Select Module Folder", "toolbar.selectModuleFiles": "Select Module Files", "toolbar.selectMetadata": "Select WMMX Metadata (Optional)",

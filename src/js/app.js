@@ -15,6 +15,7 @@ import { gameEnums } from "./enums.js";
 import { ExtensionRegistry } from "./extensions.js";
 import { createExampleExtension } from "./example-extension.js";
 import { generateWmmxFragments } from "./wmmx-generator.js";
+import { createSaveHistory, createSwitchGuard } from "./save-navigation.js";
 import { applyTextDictionary, translate } from "./i18n.js";
 import { cloneBytes, deleteSaveRecord, getSaveRecord, listSaveRecords, putSaveRecord } from "./library.js";
 import { gameProfileRegistry } from "./game/profiles/index.js";
@@ -114,7 +115,9 @@ let savedRecords = [];
 let pendingSavedEntryDeletionId = null;
 let uploadInProgress = false;
 
-applyTextDictionary(document);
+const uiLocale = navigator.language.split("-")[0];
+applyTextDictionary(document, uiLocale);
+const confirmSwitch = createSwitchGuard(document.querySelector("#switch-dialog"), () => exportSave({ localOnly: true }));
 
 const store = createStore({
   hasFile: false, fileName: "", fileSize: "", headerHex: "", magicText: "", version: "",
@@ -693,7 +696,7 @@ async function readSaveFile(file) {
   if (!file) return;
   try { validateSaveFileSize(file.size); }
   catch (error) { showError(error); return; }
-  if (editorSession?.isDirty && !window.confirm("Discard unsaved changes and open another save?")) return;
+  if (!await confirmSwitch(editorSession)) return;
   const readRequestGeneration = ++saveReadRequestGeneration;
   const generation = beginModuleAnalysisRequest();
   try {
@@ -704,10 +707,7 @@ async function readSaveFile(file) {
     await putSaveRecord(record);
     const entries = await listSaveRecords();
     if (stale()) return;
-    const url = new URL(location.href);
-    url.searchParams.set("save", record.id);
-    url.searchParams.delete("version");
-    history.pushState({ save: record.id, version: "original" }, "", url);
+    setSaveAddress(record.id);
     savedRecords = entries;
     activeSaveId = record.id;
     activeSaveVersion = "original";
@@ -945,19 +945,12 @@ function refreshSavedLibraryUI() {
   select.value = current && [...select.options].some((option) => option.value === current) ? current : "";
 }
 
-function navigateToSavedVersion(id, version = "original", replace = false) {
-  if (editorSession?.isDirty) {
-    if (!window.confirm("Keep the current edits and switch saved games?")) return;
-  }
-  const url = new URL(location.href);
-  url.searchParams.set("save", id);
-  if (version === "modified") url.searchParams.set("version", "modified"); else url.searchParams.delete("version");
-  try { history[replace ? "replaceState" : "pushState"]({ save: id, version }, "", url); }
-  catch { location.href = url.href; return; }
-  void openSavedVersion(id, version);
+async function navigateToSavedVersion(id, version = "original", replace = false) {
+  if (!await confirmSwitch(editorSession)) return;
+  await openSavedVersion(id, version, replace);
 }
 
-async function openSavedVersion(id, version = "original") {
+async function openSavedVersion(id, version = "original", replace = true) {
   if (!id) return;
   const generation = beginModuleAnalysisRequest();
   store.set("status", "Loading saved game from this browser…");
@@ -974,23 +967,26 @@ async function openSavedVersion(id, version = "original") {
       if (moduleResult.stale) return;
       if (!moduleResult.ok) throw new Error(`Stored module is invalid: ${moduleResult.missing.join(", ")}`);
     }
+    const data = version === "modified" ? record.modifiedBytes : record.originalBytes;
+    const bytes = new Uint8Array(data).slice(); // Worker transfer detaches the parsing buffer.
+    parseSaveHeader(bytes);
+    if (replace !== null) setSaveAddress(record.id, version, replace);
     resolverContextManager.clear();
     activeSaveId = record.id; activeSaveVersion = version; activeSaveRecord = record; activeModule = moduleResult?.module ?? null; activeModuleFiles = moduleResult?.files ?? null; activeRawInterpretation = null;
     refreshModuleInspectorDictionary({ resetOverrides: true });
     activeMetadataText = activeModule ? record.metadataText ?? null : null;
     document.querySelector("#select-module-metadata").hidden = !activeModule || Boolean(activeModule.metadata);
     store.set("moduleName", activeModule ? record.moduleName : "No module selected"); store.set("moduleReady", Boolean(activeModule));
-    const data = version === "modified" ? record.modifiedBytes : record.originalBytes;
-    const bytes = new Uint8Array(data).slice();
+
     refreshSavedLibraryUI();
     addDiagnostic("info", `Opened saved entry ${record.id} (${version}).`);
     await displaySaveBytes(bytes, version === "modified" ? (record.modifiedFileName ?? record.fileName.replace(/\.sav$/i, "") + "-edited.sav") : record.fileName);
+    return true;
   } catch (error) {
     if (generation !== moduleAnalysisGeneration) return;
-    resolverContextManager.clear();
-    activeSaveId = null; activeSaveRecord = null; activeModule = null; activeModuleFiles = null;
-    store.set("showWelcome", true); store.set("showSummary", false); store.set("showData", false);
+    refreshSavedLibraryUI();
     showError(error);
+    return false;
   }
 }
 
@@ -1039,26 +1035,25 @@ function startSaveLibrary() {
   }).catch(showError);
 }
 
-window.addEventListener("popstate", () => {
-  const params = new URL(location.href).searchParams;
+const setSaveAddress = createSaveHistory(window, async params => {
+  if (!await confirmSwitch(editorSession)) return false;
   const id = params.get("save");
-  if (id) void openSavedVersion(id, params.get("version") === "modified" ? "modified" : "original");
-  else resetToLibrary(false);
+  if (id) return openSavedVersion(id, params.get("version") === "modified" ? "modified" : "original", null);
+  resetToLibrary(false);
+  return true;
 });
 
 document.querySelector("#save-version-select").addEventListener("change", (event) => {
-  if (!event.target.value) return;
-  if (event.target.value === "library") { openSaveLibraryScreen(); return; }
-  const [id, version] = event.target.value.split("|");
-  navigateToSavedVersion(id, version);
+  const value = event.target.value;
+  refreshSavedLibraryUI();
+  if (!value) return;
+  if (value === "library") { void openSaveLibraryScreen(); return; }
+  const [id, version] = value.split("|");
+  void navigateToSavedVersion(id, version);
 });
 
-function openSaveLibraryScreen() {
-  if (editorSession?.isDirty && !window.confirm("Discard unsaved edits and return to the save library?")) {
-    refreshSavedLibraryUI();
-    return;
-  }
-  resetToLibrary();
+async function openSaveLibraryScreen() {
+  if (await confirmSwitch(editorSession)) resetToLibrary();
 }
 
 function resetToLibrary(pushHistory = true) {
@@ -1075,9 +1070,7 @@ function resetToLibrary(pushHistory = true) {
   resolverContextManager.clear();
   saveBytes = null; game = null; editorSession = null;
   unsubscribeEditor?.(); unsubscribeEditor = null;
-  const url = new URL(location.href); url.searchParams.delete("save"); url.searchParams.delete("version");
-  try { if (pushHistory) history.pushState({}, "", url); }
-  catch { /* The current URL remains usable; the library view still opens. */ }
+  if (pushHistory) setSaveAddress(null);
   store.batch(() => {
     store.set("showWelcome", true); store.set("showData", false); store.set("showSummary", false);
     store.set("hasFile", false); store.set("moduleName", "No module selected");
@@ -1088,7 +1081,7 @@ function resetToLibrary(pushHistory = true) {
 
 async function readModuleFiles(files, selectedModuleName = null) {
   if (!files.length) return;
-  if (editorSession?.isDirty && !window.confirm("Discard unsaved changes and load another module?")) return;
+  if (!await confirmSwitch(editorSession)) return;
   const generation = beginModuleAnalysisRequest();
   closeInspectorWindows();
   try {
@@ -1141,10 +1134,7 @@ async function readModuleMetadataFile(file) {
     for (const existing of [...moduleFiles.keys()]) if (existing.toLowerCase().endsWith(".wmmx")) moduleFiles.delete(existing);
     moduleFiles.set(selected.name.toLowerCase(), metadataText);
   } catch (error) { showError(error); return; }
-  if (editorSession?.isDirty) {
-    if (!window.confirm("Applying module metadata will discard unsaved edits. Continue?")) return;
-    editorSession.resetSession();
-  }
+  if (generation !== moduleAnalysisGeneration || !await confirmSwitch(editorSession)) return;
   closeInspectorWindows();
   const parsed = await analyzeModuleFiles(moduleFiles, { generation });
   if (parsed.stale) return;
@@ -3584,8 +3574,8 @@ function refreshAfterHistory() {
   refreshInspector();
   updateEditorControls();
 }
-async function exportSave() {
-  if (!editorSession || exportInProgress) return;
+async function exportSave({ localOnly = false } = {}) {
+  if (!editorSession || exportInProgress || (localOnly && !activeSaveRecord)) return false;
   const sourceRecord = activeSaveRecord;
   const outputName = store.get("fileName").replace(/\.sav$/i, "") + "-edited.sav";
   const sourceSession = editorSession;
@@ -3623,13 +3613,17 @@ async function exportSave() {
         : record);
       refreshSavedLibraryUI();
     }
+    if (localOnly) return true;
     const url = URL.createObjectURL(new Blob([output], { type: "application/octet-stream" }));
     const link = document.createElement("a");
     link.href = url; link.download = outputName;
     document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     store.set("status", `Validated copy exported (${output.length.toLocaleString()} bytes).${extensionIssues.length ? ` ${extensionIssues.length} extension warning(s).` : ""}`);
     addDiagnostic("info", `Verified edited copy exported (${output.length.toLocaleString()} bytes).`);
-  } catch (error) { showError(error); }
+  } catch (error) {
+    showError(localOnly ? new Error(`${translate("switch.failed", uiLocale)} ${error.message}`) : error);
+    return false;
+  }
   finally {
     exportInProgress = false;
     if (editorSession === sourceSession) refreshInspector();

@@ -1,4 +1,4 @@
-**2026-12-15** Native sg00.sav drop isolation tested with a renamed copy and different game_time edits. Still needed are different source bytes, rapid selection and switching mid-export. For dirty navigation use B with 280 gold, change to 450 and select A. Save should retain 280 in Original and 450 in Modified. Cancel or failed IndexedDB write should leave B open with 450. Three-way prompt pending. No game load performed.
+**2026-12-15** Native drop isolation covered with identical input bytes and different game_time edits. Dirty navigation covered with Native gold 280 → 450 including quota failure and browser history. Still check different source bytes, rapid switching and export overlap. No game load performed.
 
 **Runtime metadata update (2026-12-11):** Removed the bundled `Native.wmmx` fallback and its UI action. The sample remains only at `tests/fixtures/native_sav_and_module/Native.wmmx` for parser/profile tests. Runtime module parsing and generated ModuleDictionary do not require WMMX; users may still supply a matching WMMX file. Build succeeds; the full test suite was not rerun after this change.
 

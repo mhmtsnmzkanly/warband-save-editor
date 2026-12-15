@@ -16,3 +16,9 @@ test("translation supports locale fallback and safe placeholder substitution", (
   assert.equal(translate("unknown.translation.key"), "unknown.translation.key");
   assert.equal(translate("panel.openSelectedCount", "en", { count: "<img>" }), "Open selected (<img>)");
 });
+
+test("save transition choices have distinct English and Turkish labels", () => {
+  const choices = ["save", "discard", "cancel"];
+  assert.deepEqual(choices.map(key => translate("switch." + key, "tr")), ["Kaydet ve geç", "Değişiklikleri sil ve geç", "İptal"]);
+  assert.deepEqual(choices.map(key => translate("switch." + key, "en")), ["Save and switch", "Discard and switch", "Cancel"]);
+});

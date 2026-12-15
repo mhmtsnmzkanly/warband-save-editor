@@ -118,9 +118,9 @@ test("save can be parsed and exported raw before attaching its module", { skip: 
     assert.equal(Number(parsedExport.game.game_time), originalGameTime + 1, "edited raw field must survive complete-module reparse");
 
     const uploadModuleFiles = moduleFiles.map(([name, text]) => ({ name, mimeType: "text/plain", buffer: Buffer.from(text) }));
-    page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Attach / Select Module" }).click();
     await page.locator("#module-files-manual").setInputFiles(uploadModuleFiles);
+    await page.locator("#switch-dialog button[value=discard]").click();
     await page.locator(".statusbar").getByText(/Save parsed; \d+ existing warning/).waitFor();
     assert.equal(await page.locator("#export-save").isDisabled(), false);
     assert.deepEqual(errors, []);
@@ -928,8 +928,8 @@ test("uploaded save and module survive reload; original and modified copies rema
     const download = await downloadPromise;
     assert.ok(download, `expected a verified modified save download; status=${await page.locator(".statusbar").textContent()}`);
     await page.waitForFunction((id) => [...document.querySelector("#save-version-select").options].some((option) => option.value === `${id}|modified`), saveId);
-    page.once("dialog", (dialog) => dialog.accept());
     await page.locator("#save-version-select").selectOption(`${saveId}|modified`);
+    await page.locator("#switch-dialog button[value=discard]").click();
     await page.locator(".statusbar").getByText(/Loading saved game from this browser/).waitFor();
     await page.locator(".statusbar").getByText(/Save parsed;/).waitFor();
     await page.waitForFunction(() => document.querySelector('h1[data-text="fileName"]')?.textContent === "sg00-edited.sav");
@@ -1229,6 +1229,23 @@ test("offline licenses expose both upstream repositories and license links", asy
   } finally { await browser.close(); }
 });
 
+async function dropSave(page, name) {
+  await page.evaluate(() => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.id = "drop-source";
+    document.body.append(input);
+  });
+  await page.locator("#drop-source").setInputFiles({ name, mimeType: "application/octet-stream", buffer: await readFile(nativeSavePath) });
+  await page.evaluate(() => {
+    const input = document.querySelector("#drop-source");
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(input.files[0]);
+    document.dispatchEvent(new DragEvent("drop", { dataTransfer }));
+    input.remove();
+  });
+}
+
 for (const [screen, selector, panel] of [
   ["Character", '[data-on-click="playerCharacter"]', ".player-management"],
   ["All Kingdoms", '.category[data-kingdom-section="all"]', ".kingdom-management"],
@@ -1281,18 +1298,7 @@ for (const [screen, selector, panel] of [
         assert.notDeepEqual(before[0], before[1]);
         await page.reload();
         await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
-        await page.evaluate(() => {
-          const input = document.createElement("input");
-          input.type = "file";
-          input.id = "drop-source";
-          document.body.append(input);
-        });
-        await page.locator("#drop-source").setInputFiles({ name: "B.sav", mimeType: "application/octet-stream", buffer: await readFile(nativeSavePath) });
-        await page.evaluate(() => {
-          const dataTransfer = new DataTransfer();
-          dataTransfer.items.add(document.querySelector("#drop-source").files[0]);
-          document.dispatchEvent(new DragEvent("drop", { dataTransfer }));
-        });
+        await dropSave(page, "B.sav");
         await page.waitForFunction(() => document.querySelector('h1[data-text="fileName"]').textContent === "B.sav");
         assert.notEqual(await select.inputValue(), original);
         const id = new URL(page.url()).searchParams.get("save");
@@ -1308,3 +1314,90 @@ for (const [screen, selector, panel] of [
     } finally { await browser.close(); }
   });
 }
+
+test("dirty navigation preserves Native gold on cancel and write failure, then saves only Modified", async () => {
+  const browser = await chromium.launch(chromiumLaunchOptions());
+  try {
+    const page = await browser.newPage({ offline: true, locale: "tr-TR" });
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("dialog", dialog => dialog.dismiss());
+    await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+    const files = REQUIRED_MODULE_FILES.map(name => resolve(nativeModuleDir, name));
+    const select = page.locator("#save-version-select");
+    const parsed = page.locator(".statusbar").getByText(/Save parsed/);
+    const character = page.locator('[data-on-click="playerCharacter"]');
+    const gold = value => page.locator(".stat-summary").filter({ hasText: "Gold" }).getByText(String(value), { exact: true });
+    const choose = async value => page.locator(`#switch-dialog button[value="${value}"]`).click({ timeout: 5000 });
+    await page.locator("#module-files-manual").setInputFiles(files);
+    await page.locator(".statusbar").getByText(/Module ready/).waitFor();
+    await page.locator("#save-file").setInputFiles(nativeSavePath);
+    await page.locator("#add-save-entry").click();
+    await parsed.waitFor();
+    const a = await select.inputValue();
+    const bFile = { name: "B.sav", mimeType: "application/octet-stream", buffer: await readFile(nativeSavePath) };
+    await page.locator("#save-file").setInputFiles(bFile);
+    await page.waitForFunction(a => document.querySelector("#save-version-select").value !== a, a);
+    await parsed.waitFor();
+    const b = await select.inputValue();
+    const bUrl = page.url();
+    await character.click();
+    await gold(280).waitFor();
+    const form = page.locator('form[data-on-submit="playerSubmitGold"]');
+    await form.locator("input[name=value]").fill("450");
+    await form.getByRole("button", { name: "Set" }).click();
+    await gold(450).waitFor();
+    await select.selectOption(a);
+    await choose("cancel");
+    assert.equal(await select.inputValue(), b);
+    await page.goBack();
+    await choose("cancel");
+    await page.waitForURL(bUrl);
+    await page.locator("#module-files-manual").setInputFiles(files);
+    await choose("cancel");
+    await dropSave(page, "C.sav");
+    await page.getByRole("button", { name: "Kaydet ve geç" }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "İptal");
+    await page.keyboard.press("Escape");
+    await page.locator("#switch-dialog").waitFor({ state: "hidden" });
+    await gold(450).waitFor();
+    await page.evaluate(() => {
+      const original = IDBDatabase.prototype.transaction;
+      IDBDatabase.prototype.transaction = function (...args) {
+        if (args[1] === "readwrite") {
+          IDBDatabase.prototype.transaction = original;
+          throw new DOMException("Quota test", "QuotaExceededError");
+        }
+        return original.apply(this, args);
+      };
+    });
+    await select.selectOption(a);
+    await choose("save");
+    await page.locator(".statusbar").getByText(/Quota test/).waitFor();
+    assert.equal(await select.inputValue(), b);
+    assert.equal(page.url(), bUrl);
+    await gold(450).waitFor();
+    assert.equal(await select.locator('option[value$="|modified"]').count(), 0);
+    await page.goBack();
+    await choose("save");
+    await page.waitForFunction(a => document.querySelector("#save-version-select").value === a, a);
+    await parsed.waitFor();
+    await page.goForward();
+    await page.waitForURL(bUrl);
+    await parsed.waitFor();
+    await character.click();
+    await gold(280).waitFor();
+    await select.selectOption(b.replace("original", "modified"));
+    await page.waitForURL(/version=modified/);
+    await parsed.waitFor();
+    await character.click();
+    await gold(450).waitFor();
+    await form.locator("input[name=value]").fill("500");
+    await form.getByRole("button", { name: "Set" }).click();
+    await gold(500).waitFor();
+    await select.selectOption("library");
+    await choose("discard");
+    await page.locator("#add-save-entry").waitFor();
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
