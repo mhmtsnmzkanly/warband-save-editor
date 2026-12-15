@@ -74,3 +74,12 @@ test("module parser resumes the exact troop row and can stop before analysis", a
     if (file === "troops.txt" && done === 16) throw Error("cancel");
   }), /cancel/);
 });
+
+test("validation phase is visible even after a recent write event", () => {
+  const events = [];
+  const tick = createCheckpoint(event => events.push(event.phase), {now: () => 0});
+  tick("write","troops",1,2);
+  tick("write","troops",2,2);
+  tick("validate");
+  assert.deepEqual(events,["write","validate"]);
+});

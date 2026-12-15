@@ -74,7 +74,17 @@ export function validateWmmxSlotEdit(game, module, path, before, nextValue) {
   return null;
 }
 
+function collectValidation(steps) {
+  let step;
+  do { step = steps.next(); } while (!step.done);
+  return step.value;
+}
+
 export function validateWmmxSlots(game, module, limit = 100) {
+  return collectValidation(wmmxSteps(game, module, limit));
+}
+
+function* wmmxSteps(game, module, limit) {
   const errors = [];
   const metadata = module?.dictionary?.metadataProvider ?? module?.metadata;
   if (!metadata) return errors;
@@ -82,6 +92,7 @@ export function validateWmmxSlots(game, module, limit = 100) {
     const entities = collection === "parties" ? game?.parties?.items : game?.[collection];
     if (!Array.isArray(entities)) continue;
     for (let entityIndex = 0; entityIndex < entities.length && errors.length < limit; entityIndex += 1) {
+      if (entityIndex % 16 === 0) yield [collection, entityIndex, entities.length];
       const entity = entities[entityIndex];
       if (!entity || entity.present === false || !Array.isArray(entity.slots)) continue;
       const prefix = collection === "parties" ? ["parties", "items", entityIndex] : [collection, entityIndex];
@@ -172,6 +183,20 @@ function validateEnumAndFlagEdit(type, current, value, errors) {
 }
 
 export function validateGameModel(game, module, schema = savedGameSchema) {
+  return collectValidation(modelSteps(game, module, schema));
+}
+
+export async function validateGameCooperatively(game, module, checkpoint) {
+  const steps = modelSteps(game, module, savedGameSchema);
+  for (let step = steps.next(); ; step = steps.next()) {
+    if (step.done) return step.value;
+    const pause = checkpoint("validate", ...step.value);
+    if (pause) await pause;
+  }
+}
+
+function* modelSteps(game, module, schema) {
+  yield [];
   const errors = [];
   if (!game?.header || game.header.magic_number !== 0x52445257) errors.push({ path: "header.magic_number", message: "Save magic is invalid." });
   if (!module?.entities || !module?.settings) errors.push({ path: "module", message: "A parsed module is required." });
@@ -182,11 +207,15 @@ export function validateGameModel(game, module, schema = savedGameSchema) {
       errors.push({ path: section, message: `Save has ${actual} records but selected module defines ${definitions.length}.` });
     }
   }
-  if (errors.length < 100) errors.push(...validateEntityReferences(game, module, schema).slice(0, 100 - errors.length));
-  if (errors.length < 100) errors.push(...validateWmmxSlots(game, module, 100 - errors.length));
+  if (errors.length < 100) errors.push(...(yield* referenceSteps(game, module, schema, 100 - errors.length)));
+  if (errors.length < 100) errors.push(...(yield* wmmxSteps(game, module, 100 - errors.length)));
   return errors;
 }
 export function validateEntityReferences(game, module, schema = savedGameSchema, limit = 100) {
+  return collectValidation(referenceSteps(game, module, schema, limit));
+}
+
+function* referenceSteps(game, module, schema, limit) {
   const errors = [];
   const entities = { ...module?.entities, parties: game?.parties?.items };
   const context = { module, schemas: allRecordSchemas, gameVersion: game?.header?.game_version };
@@ -215,6 +244,7 @@ export function validateEntityReferences(game, module, schema = savedGameSchema,
       const items = Array.isArray(value) ? value : value.items;
       if (!Array.isArray(items)) return addError(path, "Expected an array in the save model.");
       if (items.length > type.maxLength) return addError(path, `Array exceeds schema limit ${type.maxLength}.`);
+      if (type.item.kind === "value" && !type.item.entityType) return;
       for (let index = 0; index < items.length; index += 1) {
         walk(type.item, items[index], `${path}.${index}`, depth + 1);
         if (errors.length >= limit) return;
@@ -232,6 +262,21 @@ export function validateEntityReferences(game, module, schema = savedGameSchema,
       }
     }
   }
-  walk(schema, game, "SavedGame");
+  if (schema.kind !== "record" || game == null) walk(schema, game, "SavedGame");
+  else for (const { name, type } of schema.fields) {
+    if (errors.length >= limit) break;
+    if (!Object.hasOwn(game, name)) continue;
+    const value = game[name];
+    const items = Array.isArray(value) ? value : value?.items;
+    const path = "SavedGame." + name;
+    if (type.kind !== "array" || !Array.isArray(items) || items.length > type.maxLength || type.item.kind === "value") {
+      walk(type, value, path, 1);
+      continue;
+    }
+    for (let i = 0; i < items.length && errors.length < limit; i++) {
+      if (i % 16 === 0) yield [name, i, items.length];
+      walk(type.item, items[i], path + "." + i, 2);
+    }
+  }
   return errors;
 }

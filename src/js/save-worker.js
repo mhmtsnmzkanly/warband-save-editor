@@ -1,7 +1,7 @@
 import { estimateModuleBytes } from "./module-analysis-cache.js";
 import { createCheckpoint, readSaveSections, writeSaveSections, verifySaveSections } from "./cooperative-save.js";
 import { MAX_SAVE_FILE_BYTES, parseSavedGame, parseSavedGameWithoutModule, serializeSavedGame, verifySaveRoundTrip } from "./save.js";
-import { validateGameModel } from "./validation.js";
+import { validateGameCooperatively } from "./validation.js";
 import { parseWmmx } from "./wmmx.js";
 import { createModuleDictionary } from "./module-dictionary.js";
 import { EditorSession } from "./editor.js";
@@ -105,7 +105,7 @@ self.addEventListener("message", async ({ data }) => {
         if (edit.kind === "roster") session.applyPlayerRoster(...edit.value);
         else session.apply(edit.path, edit.value);
       }
-      const errors = session.validateChanges({ fresh: true });
+      const errors = session.newIssues(await validateGameCooperatively(session.game, module, checkpoint));
       if (errors.length) throw new Error(errors.map(({ path, message }) => `${path}: ${message}`).join("; "));
       const output = await writeSaveSections(session.game, module, checkpoint);
       if (output.byteLength > MAX_SAVE_FILE_BYTES) throw new RangeError(`Edited save exceeds the ${MAX_SAVE_FILE_BYTES / 1024 / 1024} MiB browser memory limit.`);
@@ -114,8 +114,7 @@ self.addEventListener("message", async ({ data }) => {
       self.postMessage({ id, ok: true, buffer, output: output.buffer }, [buffer, output.buffer]);
     } else {
       const check = await verifySaveSections(new Uint8Array(buffer), module, checkpoint);
-      await checkpoint("validate");
-      const validationIssues = validateGameModel(check.parsed.game, module);
+      const validationIssues = await validateGameCooperatively(check.parsed.game, module, checkpoint);
       self.postMessage({
         id, ok: true, buffer, equal: check.equal, difference: check.difference ?? null,
         game: check.parsed.game, validationIssues,

@@ -5,12 +5,13 @@ import { verifySaveRoundTrip } from "./save.js";
 
 export function createCheckpoint(report, { now = () => performance.now(), rest = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   let started = now();
-  let lastReport = -Infinity;
+  let lastReport = -Infinity, lastPhase;
   return (phase, section, done, total) => {
     const time = now();
-    if (!section?.startsWith("_") && time - lastReport >= 125) {
+    if (!section?.startsWith("_") && (time - lastReport >= 125 || phase !== lastPhase)) {
       report({ phase, section, done, total });
       lastReport = time;
+      lastPhase = phase;
     }
     const work = time - started;
     if (work < 8) return;

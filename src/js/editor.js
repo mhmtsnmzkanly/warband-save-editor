@@ -381,7 +381,8 @@ export class EditorSession {
     return this.#validationCache;
   }
   validationWarnings(options) { return this.validate(options).filter((issue) => this.#validationBaseline.has(`${issue.path}\u0000${issue.message}`)); }
-  validateChanges(options) { return this.validate(options).filter((issue) => !this.#validationBaseline.has(`${issue.path}\u0000${issue.message}`)); }
+  validateChanges(options) { return this.newIssues(this.validate(options)); }
+  newIssues(issues) { return issues.filter((issue) => !this.#validationBaseline.has(`${issue.path}\u0000${issue.message}`)); }
 
   #refreshValidationPath(path) {
     if (this.#skipSemanticValidation) return;

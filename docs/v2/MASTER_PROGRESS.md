@@ -1,3 +1,5 @@
+**2026-12-15** Validation now checkpoints top-level record groups and WMMX collections. Phase changes are delivered even inside a reporting interval. Build and 30 serial core, profile and cooperative tests passed in 27.17 s.
+
 **2026-12-15** Worker module parsing now checkpoints tables, 16-row troop chunks and analysis stages. Cooperative and cache tests passed 5/5 in 2.09 s. Individual analysis functions and non-troop tables can still exceed the work budget.
 
 **2026-12-15** Cancellation through next animation frame measured 2.9 ms Native and 7.5 ms Big Diff in the same two-test run. The first Big Diff accessibility heading wait timed out. Retest checked the exact file name, address, library count and access to game_time after cancellation.
