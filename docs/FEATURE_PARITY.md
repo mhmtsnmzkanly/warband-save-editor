@@ -108,7 +108,7 @@ Test names below omit the tests/ prefix and .test.js suffix. A listed suite iden
 | Army and wounds | Party stacks and supplemental records | Paged module catalog, existing counts and wounds, Native additions and direct promotions | party-management-ui, party-stack-actions, inventory-actions-browser |
 | Characters and skills | Troops, character resolver | Filter, inspect and edit supported values | character-management-ui |
 | Relationships | Troop, faction and settlement mappings | Preview individual and bulk changes on verified paths | relationship-ui, bulk-relationships-browser, faction-settlement-browser |
-| Kingdoms, nobles and diplomacy | Political membership, directional relations and truce days | Inspect, edit supported direct fields, war transition unverified | kingdom-management-ui, nobility-kingdom-browser |
+| Kingdoms, nobles and diplomacy | Political membership, saved party IDs, directional relations and truce days | Inspect field troops and return to the lord, edit supported direct fields, war transition unverified | kingdom-management-ui, nobility-kingdom-browser |
 | Territories and properties | Settlement slots and parties | Follow owners and fiefs, inspect garrisons and field parties, preview transfer candidates, grant needs evidence | kingdom-resolver, forces, kingdom-management-ui |
 | Enterprises | Candidate slots | Inspect candidate evidence | enterprise-resolver |
 | Quests | Quest records | Inspect candidate state | quest-resolver |

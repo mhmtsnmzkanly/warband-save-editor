@@ -9,15 +9,17 @@ Yerel çalışma dalı `main`. Başlangıç ve son uzak kontrol `ae18a10`. Gönd
 | 03 | Tekilleştirme, kesintili taşıma, sürüm bağlama, silme ve tarayıcı yeniden başlatma çevrimdışı sınandı. | d7b38d3, f9eff89, 1b4a162, 5272e95 |
 | 04 | Aşamalı okuma, doğrulama, önbellek ve iptal. Aşağıdaki ölçümler farklı çalıştırmalardır. Bazı tabloların analizi tek adımda kalıyor. | fcc8735, 6d24986, 03dbabb, c7326c0, aa17eb3, 2b16f92, e383a65, 65f793a, 52eda49, db305a7, e767a08, 446a41e, e49a04e, e906e79 |
 | 05 | Eşya kimliği uyuşmazlığında 57 yeteneğin 41’i açık kaldı. JSON özeti ve kimlik sırası denetlendi. | 8d51ca4, ad9ec6a |
-| 06 | Native ve Big Diff katalogları 620 ve 1.035 kimlikle karşılaştırıldı. Sekiz kategoride ekleme, geri alma ve tekrar okuma doğrulandı. Big Diff’te sade ticari örnekle iki kopya ekleme ve dışa aktarma geçti. Yığın miktarı ve ek kapasite açık. | a28d0d7, 9b26a48, 862b7e4, f4d4e20 |
-| 07 | Native’de 10 milis ekleme, 4 asker terfisi, tümünü terfi ettirme, yaralı sınırı ve kapasite sınandı. Doğrudan düzenleme ücret almıyor. Oyun içi görünüm ve deneyim kuralları açık. | 5d98644, 8caa1a0, 85f08d5 |
-| 08 | Karşılıklı sayaçlar, lord, saha partisi, mülk ve garnizonlar. Harlaus ve Praven arasında arama ve seçim korundu. Savaş ve devir yalnızca inceleme aşamasında. | 4411ff3, c7f045b, 7f1545e, a55f0b7 |
+| 06 | Native ve Big Diff katalogları 620 ve 1.035 kimlikle karşılaştırıldı. Sekiz kategoride ekleme, geri alma ve tekrar okuma doğrulandı. Big Diff’te sade ticari örnekle iki kopya ekleme ve dışa aktarma geçti. Yığın miktarı ve ek kapasite açık. | 9b26a48, 862b7e4, f4d4e20, a28d0d7, 777dd9c, d8bd5b1 |
+| 07 | Native’de 10 milis ekleme, 4 asker terfisi, tümünü terfi ettirme, yaralı sınırı ve kapasite sınandı. Doğrudan düzenleme ücret almıyor. Oyun içi görünüm ve deneyim kuralları açık. | 5d98644, 8caa1a0, 85f08d5, 5a67c81, 0eecdc8 |
+| 08 | Karşılıklı sayaçlar, lord, saha partisi, mülk ve garnizonlar. Harlaus → saha partisi → geri ve Harlaus → Praven → geri yollarında seçim ve arama korundu. Savaş ve devir yalnızca inceleme aşamasında. | 4411ff3, c7f045b, 7f1545e, a55f0b7, 230da44, f2e1716 |
 | 09 | Çevrimdışı iki kayıt, ekmek, asker, terfi, mülk, dışa aktarma ve tekrar açma. Türkçe, klavye, 390 piksel diyalog, uzun ad ve iki tema. | 124cac0, ee6f428, 2ddb991 |
 
 ## Doğrulama kapsamı
 
-- **Son kod e906e79, 313/313 tek koşuda geçti.** Hata, atlama ve iptal yok. `npm run build` ardından `nice -n 8 node --max-old-space-size=1408 --test --test-concurrency=1 tests/*.test.js` çalıştı. Duvar süresi 1.296,33 saniye, en yüksek süreç RSS’i 1.157.128 KiB. Bu değer aynı anda çalışan süreçlerin toplamı değildir. İptal yanıtı Native’de 16 ms, Big Diff’te 10,1 ms. Tarayıcı kontrolleri doğrudan `file://` ile çalıştı.
-- `dist/index.html` SHA-256 `abccdfba871cea0e5d9822ecfa9f12935ea50cae484888e183e1265c2296b918`. Üretilen dosya Git takibi dışında. Kaynak değişmediği sürece `npm run build` ile yeniden oluşturulabilir.
+- `f2e1716` üzerinde 315/316 geçti. 1.561,76 saniye, en yüksek süreç RSS’i 1.189.072 KiB. WMMX’li Big Diff açılışında 10 saniyelik bekleme doldu. Aynı test değişiklik olmadan ayrı çalıştırmada 14,38 saniyede geçti (224.992 KiB). `d949046` yalnızca bu yükleme için sınırı 20 saniyeye çıkardı. Aynı uyarı sayısı deseni ve alan adı denetimleri korundu. Tekil test yeniden geçti (8,23 saniye).
+
+- **Önceki sürüm e906e79, 313/313 tek koşuda geçti.** Hata, atlama ve iptal yok. `npm run build` ardından `nice -n 8 node --max-old-space-size=1408 --test --test-concurrency=1 tests/*.test.js` çalıştı. Duvar süresi 1.296,33 saniye, en yüksek süreç RSS’i 1.157.128 KiB. Bu değer aynı anda çalışan süreçlerin toplamı değildir. İptal yanıtı Native’de 16 ms, Big Diff’te 10,1 ms. Tarayıcı kontrolleri doğrudan `file://` ile çalıştı.
+- `dist/index.html` SHA-256 `28b0747986188d7099ce617af978c7359027aeb0d7aa5419db5a56416013beff`. Üretilen dosya Git takibi dışında. Kaynak değişmediği sürece `npm run build` ile yeniden oluşturulabilir.
 
 - İlk tam seri koşu 312/312 geçti. 1.324,44 saniye, en yüksek süreç RSS’i 1.158.828 KiB. Bu koşudaki tarayıcılar 2ddb991 derlemesini kullandı. Kaynak testlerine koşu sırasında iki yeni kontrol eklendi.
 - e49a04e derlemesiyle yapılan ayrı kontrolde seçilen 14 test geçti. 127,68 saniye, en yüksek süreç RSS’i 459.736 KiB. İptalden sonraki ilk ekran yenilemesi Native’de 16,2 ms, Big Diff’te 61,7 ms. Bu değerler ayrı koşuların toplamı değildir.
@@ -30,6 +32,18 @@ Yerel çalışma dalı `main`. Başlangıç ve son uzak kontrol `ae18a10`. Gönd
 `tests/fixtures/native_sav_and_module/sg00.sav` ve eşleşen Native modülüyle bağımsız bir kopya kullanın. Ekmek ekleyin, 10 Svadya milisinin 4’ünü avcı yapın. Kopyayı oyunda açınca bir adet daha ekmek, altı milis ve dört avcı beklenir. Savaşta görünümleri, sonraki gün ücretleri ve yeni kayıt sonrası askerleri karşılaştırın. Savaş ilanı ve mülk devri için OE-01’deki ayrı oyun kayıtları gerekiyor. Oyundaki geçişler, editörün dosyayı yeniden okuyabilmesiyle doğrulanamaz.
 
 ## Ayrı çalıştırmalar ve geliştirme notları
+
+**2026-12-15 · 06–08** Chromium ve Node testleri ayrı gruplarda, tek işlem sırasıyla çalıştı. Süre ve en yüksek süreç RSS’i aşağıda.
+
+| Kapsam | Sonuç | Saniye | KiB |
+|---|---:|---:|---:|
+| Eşya kuralları ve katalog | 15/15 | 21,34 | 598332 |
+| Native ve Diplomacy dışa aktarma, asker arayüzü | 3/3 | 72,18 | 577972 |
+| Editör, eşya kuralları ve Chromium, Worker denetimi ile | 24/24 | 62,17 | 613920 |
+| Yoldaş ve yaralı esir dahil parti işlemleri | 6/6 | 17,10 | 571196 |
+| Saha partisi ve krallık gezinmesi | 5/5 | 45,27 | 147600 |
+
+İlk denemelerde toplu düzenleme kapsam hatası (23/24), testte 100’den fazla asker türü varsayımı (22/24) ve saha partisi kimliğini dizi konumu sanma (1/2) tespit edildi. Düzeltme sonrası ölçümler üstte. Harlaus’un birlik kaydındaki 10. yuva 245 değerini taşıyor. Bu kimlik sıra 250’de. Sıra 245 ise Lord Naldera’ya ait. Etkin kayıtlar içinde tekrarlanan kimlikler reddediliyor.
 
 **2026-12-15** Turkish Chromium keyboard test passed (3.71 s targeted). Checked a 150-character module folder, 760 px workspace, 390 px roster dialog, light and dark color schemes, initial search focus and Escape focus restoration.
 

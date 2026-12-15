@@ -2,7 +2,7 @@
 
 **2026-12-15 · 06** [Diplomacy record evidence](86-inventory-amount-capacity-review.md) covers plain merchandise matching an unchanged saved example. Other mod tables, modified variants, extra capacity and in-game persistence remain open.
 
-**2026-12-15** Opening samples are in MASTER_PROGRESS. Peak CPU on Big Diff reopen was inconsistent. Remaining performance checks include Big Diff cancellation and long synchronous module-analysis work.
+**2026-12-15** Opening samples are in MASTER_PROGRESS. Peak CPU on Big Diff reopen was inconsistent. Big Diff cancellation reached the next frame in 61.7 ms in a separate run. Some module tables still use synchronous analysis.
 
 **2026-12-15** Three offline Chromium cases passed together. Dropping a changed Native save preserved both earlier SHA-256 digests. Delayed open and export callbacks left the latest selection, status and versions intact. Dirty navigation retained 450 on quota failure. No game load performed.
 
