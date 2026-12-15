@@ -94,3 +94,24 @@ As an independent cross-check, the upstream C# `Game.Load`/`Game.Save` core pars
 | 08 Feature parity | Geliştiriliyor | Source audit of `MainForm`, `ModelGetters`, `PropertyGridForm`, `RecordEditor`, `CollectionConverter`, `EntityReferenceEditor`, and settings confirms open/save-as, tree search/highlighting, collection drill-down, modal nested-record editing, shared property windows, drag/drop, options, trace console, About, dirty prompts, and close/cascade/tile window actions. Browser equivalents cover these workflows, with platform-specific path/CLI actions mapped to explicit file/module picking. Grouped mixed-value editing uses EditorSession; shared array entries render in 16-item pages; WMMX slot collections remain per-record. Native and Big Diff save compatibility are now tested; continue auditing metadata/editor edge behavior and obtain a further genuine mod fixture for broader compatibility coverage. |
 | 09 Extensibility | Test edildi | Opt-in extension registry, read-only query/search API, controlled edit API, reactive schema-backed categories, tool/panel/exporter UI, validator integration before save export, events, lifecycle cleanup and built-in example feature |
 | 10 Distribution | Test edildi | Generated `index.html` bundles Lime CSR and opens via `file://`; Playwright covers matching module/save loading in Chromium, Firefox and WebKit and asserts no HTTP(S) requests. Native Windows/macOS browser runs remain unverified |
+
+## Screen inventory at ae18a10
+
+Test names below omit the tests/ prefix and .test.js suffix. A listed suite identifies coverage to run, without implying a passing result.
+
+| Screen and information | Source | Actions and write conditions | Tests |
+|---|---|---|---|
+| Library, header and versions | IndexedDB, save header | Add, remove, reopen, export verified copy | browser |
+| Player character and development | Player troop, profile | Preview and edit supported fields after identity checks | player-ui, game-actions |
+| Inventory and equipment | Troop slots, module catalog | Search, replace compatible items in verified slots | inventory-actions-browser, item-catalog |
+| Army and wounds | Party stacks | Edit existing eligible counts within limits | party-management-ui, party-stack-actions |
+| Characters and skills | Troops, character resolver | Filter, inspect and edit supported values | character-management-ui |
+| Relationships | Troop, faction and settlement mappings | Preview individual and bulk changes on verified paths | relationship-ui, bulk-relationships-browser, faction-settlement-browser |
+| Kingdoms, nobles and diplomacy | Political membership and faction data | Inspect, edit supported direct fields, war transition unverified | kingdom-management-ui, nobility-kingdom-browser |
+| Territories and properties | Settlement slots and parties | Inspect ownership, transfer needs evidence | kingdom-resolver |
+| Enterprises | Candidate slots | Inspect candidate evidence | enterprise-resolver |
+| Quests | Quest records | Inspect candidate state | quest-resolver |
+| Comparison | Two saves | Read-only differences | compare-saves |
+| Advanced categories and inspector | Parsed records and schema | Search, inspect, edit allowed paths after layout validation | editor, browser, save |
+| Module tools and WMMX | Module tables, metadata and constants | Inspect labels and generate fragments without script execution | module, wmmx-generator |
+| Settings, diagnostics, About and licenses | Browser preferences, runtime events, bundled links | Change theme and widths, inspect messages and links | browser, i18n |
