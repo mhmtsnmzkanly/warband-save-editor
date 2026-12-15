@@ -41,7 +41,7 @@ import { createActionPlan } from "./game/actions/planner.js";
 import { executeActionPlan } from "./game/actions/executor.js";
 import { createCompositeActionPlan, executeCompositeActionPlan } from "./game/actions/composite.js";
 import { registerPlayerActions } from "./game/actions/player.js";
-import { registerInventoryActions } from "./game/actions/inventory.js";
+import { inventoryAccess, registerInventoryActions } from "./game/actions/inventory.js";
 import { registerPlayerRelationshipActions, evaluatePlayerRelationWriteEligibility } from "./game/actions/relationships.js";
 import { registerCharacterRelationshipActions, evaluateCharacterPairWriteEligibility } from "./game/actions/character-relationships.js";
 import { registerFactionSettlementActions, evaluateFactionPairWriteEligibility, evaluateSettlementRelationWriteEligibility } from "./game/actions/faction-settlement.js";
@@ -2266,15 +2266,11 @@ function refreshPlayerViewModel() {
     store.set("playerActionPreview", null);
   });
   refreshRelationshipsViewModel(context, identityResult, player, compatibility);
-  const occupiedSlot = inventoryRows.find((row) => row.hasReference)?.slotIndex;
-  const inventoryWriteCheck = occupiedSlot === undefined ? { ok: false, reason: "No valid existing item record is available to check inventory write support." }
-    : probeAction("inventory.removeItem", { slot: occupiedSlot });
+  const { failures } = inventoryAccess({ context, editor: editorSession, profileEvaluation: activeProfileEvaluation });
   store.batch(() => {
-    store.set("inventoryActionsEnabled", inventoryWriteCheck.ok);
-    store.set("inventoryActionsBlocked", !inventoryWriteCheck.ok);
-    store.set("inventoryActionsReason", inventoryWriteCheck.ok
-      ? `Existing item record edits are enabled conditionally (${compatibility}). Automatic capacity and item spawning remain unavailable.`
-      : inventoryWriteCheck.reason);
+    store.set("inventoryActionsEnabled", !failures);
+    store.set("inventoryActionsBlocked", Boolean(failures));
+    store.set("inventoryActionsReason", failures?.[0] ?? translate("add.ready", uiLocale, { compatibility }));
   });
   updateInventoryActionControls();
   updateBulkControls();

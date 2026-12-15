@@ -7,7 +7,7 @@ import { decodeModuleText, parseModule, REQUIRED_MODULE_FILES } from "../src/js/
 import { createGameActionRegistry } from "../src/js/game/actions/registry.js";
 import { createActionPlan } from "../src/js/game/actions/planner.js";
 import { executeActionPlan } from "../src/js/game/actions/executor.js";
-import { registerInventoryActions } from "../src/js/game/actions/inventory.js";
+import { inventoryAccess, registerInventoryActions } from "../src/js/game/actions/inventory.js";
 import { gameProfileRegistry } from "../src/js/game/profiles/index.js";
 import { createResolverContext } from "../src/js/game/resolvers/context.js";
 import { allRecordSchemas, savedGameSchema } from "../src/js/records.js";
@@ -225,4 +225,16 @@ test("multiple records are atomic and reject invalid modifiers, occupied slots a
   assert.equal(player(env).inventory.inventory_items[0].modifier, 0);
   assert.equal(env.editor.undo(), true);
   assert.deepEqual(player(env).inventory.inventory_items, original.troops[0].inventory.inventory_items);
+});
+
+test("inventory access does not require an occupied slot for the first addition", () => {
+  const game = clone(original);
+  for (const row of game.troops[0].inventory.inventory_items) Object.assign(row, {item_kind_id:-1, hit_points:0, modifier:0, _1:0});
+  const env = setup(game);
+  const permission = inventoryAccess({context:env.context,editor:env.editor,profileEvaluation:env.evaluation});
+  assert.equal(permission.failures, undefined);
+  execute(env, "inventory.addItem", {itemIndex:121,count:1});
+  assert.equal(player(env).inventory.inventory_items[0].item_kind_id,121);
+  env.editor.undo();
+  assert.ok(player(env).inventory.inventory_items.every(row => row.item_kind_id === -1));
 });

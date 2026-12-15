@@ -27,7 +27,8 @@ function copyChanges(from, to, editor) {
 function replaceChanges(aPath, bPath, editor) {
   return [...copyChanges(aPath, bPath, editor), ...copyChanges(bPath, aPath, editor)];
 }
-function gate({ context, editor, profileEvaluation, paths }) {
+export function inventoryAccess({ context, editor, profileEvaluation, paths = [] }) {
+  if (!editor) return { failures: ["Open an editable save first."] };
   const profile = profileEvaluation?.profile;
   const compatibility = profileEvaluation?.compatibility;
   if (profile?.id !== "native" || !compatibility || ["MISMATCH", "UNKNOWN"].includes(compatibility.state)) return { failures: [`Native inventory actions are disabled because profile compatibility is ${compatibility?.state ?? "UNKNOWN"}.`] };
@@ -52,7 +53,7 @@ export function registerInventoryActions(registry) {
       { name: "itemIndex", type: "integer", required: true }, { name: "count", type: "integer", required: true },
       { name: "modifier", type: "integer" }, { name: "slot", type: "integer" },
     ], ({ params: input, context, editor, profileEvaluation }) => {
-      const permission = gate({ context, editor, profileEvaluation, paths: [] });
+      const permission = inventoryAccess({ context, editor, profileEvaluation, paths: [] });
       if (permission.failures) return permission;
       const i = playerIndex(context);
       const itemIndex = slotNumber(input.itemIndex);
@@ -78,7 +79,7 @@ export function registerInventoryActions(registry) {
       if (!isOccupied(from, catalog)) return { failures: ["The source slot is empty or contains an invalid item reference."] };
       if (!isEmpty(to)) return { failures: ["The selected destination must be an empty serialized slot."] };
       const paths = [...ITEM_FIELDS.map((field) => [...a, field]), ...ITEM_FIELDS.map((field) => [...b, field])];
-      const permission = gate({ context, editor, profileEvaluation, paths });
+      const permission = inventoryAccess({ context, editor, profileEvaluation, paths });
       return { targetEntityId: `troops:trp_player:inventory:${source}`, changes: permission.failures ? [] : [...copyChanges(a, b, editor), { path: [...a, "item_kind_id"], value: -1 }], failures: permission.failures ?? [], warnings: permission.warnings ?? [] };
     }, ["Uses a user-selected empty serialized record; engine usable capacity remains unknown."]),
     action("inventory.swapItems", "Swap inventory items", "Swap two existing item records without interpreting amount or hit points.", params, ({ params: input, context, editor, profileEvaluation }) => {
@@ -88,7 +89,7 @@ export function registerInventoryActions(registry) {
       const catalog = createItemCatalog(context.snapshot.module);
       if (!isOccupied(itemAt(editor, a), catalog) || !isOccupied(itemAt(editor, b), catalog)) return { failures: ["Both selected slots must contain valid item records."] };
       const paths = [...ITEM_FIELDS.map((field) => [...a, field]), ...ITEM_FIELDS.map((field) => [...b, field])];
-      const permission = gate({ context, editor, profileEvaluation, paths });
+      const permission = inventoryAccess({ context, editor, profileEvaluation, paths });
       return { targetEntityId: `troops:trp_player:inventory:${source}-${target}`, changes: permission.failures ? [] : replaceChanges(a, b, editor), failures: permission.failures ?? [], warnings: permission.warnings ?? [] };
     }, ["Moves complete serialized item records and preserves raw _1/hit_points values."]),
     action("inventory.removeItem", "Remove inventory item", "Mark a selected existing inventory record as empty.", [{ name: "slot", type: "integer", required: true }], ({ params: input, context, editor, profileEvaluation }) => {
@@ -96,7 +97,7 @@ export function registerInventoryActions(registry) {
       if (i === null || !Number.isInteger(slot) || slot < 0 || slot >= 96) return { failures: ["Choose a serialized inventory slot from 0 to 95."] };
       const itemPath = ["troops", i, "inventory", "inventory_items", slot], item = itemAt(editor, itemPath), catalog = createItemCatalog(context.snapshot.module);
       if (!isOccupied(item, catalog)) return { failures: ["The selected record is empty or its item reference is invalid."] };
-      const path = [...itemPath, "item_kind_id"], permission = gate({ context, editor, profileEvaluation, paths: [path] });
+      const path = [...itemPath, "item_kind_id"], permission = inventoryAccess({ context, editor, profileEvaluation, paths: [path] });
       return { targetEntityId: `troops:trp_player:inventory:${slot}`, changes: permission.failures ? [] : [{ path, value: -1 }], failures: permission.failures ?? [], warnings: permission.warnings ?? ["Raw hit_points, _1 and modifier bytes are retained in the now-empty record."] };
     }, ["Only the observed -1 empty sentinel is written; the remaining raw record fields are left intact."]),
     action("inventory.setModifier", "Change item modifier", "Change only the modifier byte on a selected inventory item.", [{ name: "slot", type: "integer", required: true }, { name: "modifier", type: "integer", required: true }], ({ params: input, context, editor, profileEvaluation }) => {
@@ -105,7 +106,7 @@ export function registerInventoryActions(registry) {
       const catalog = createItemCatalog(context.snapshot.module), path = ["troops", i, "inventory", "inventory_items", slot], item = itemAt(editor, path), definition = catalog.getByIndex(item.item_kind_id);
       if (!definition) return { failures: ["The selected record does not reference a valid item definition."] };
       if (!itemModifierAllowed(definition, modifier)) return { failures: ["This modifier is not allowed by the selected module's item modifier bitmask."] };
-      const fieldPath = [...path, "modifier"], permission = gate({ context, editor, profileEvaluation, paths: [fieldPath] });
+      const fieldPath = [...path, "modifier"], permission = inventoryAccess({ context, editor, profileEvaluation, paths: [fieldPath] });
       return { targetEntityId: `troops:trp_player:inventory:${slot}`, changes: permission.failures ? [] : [{ path: fieldPath, value: modifier }], failures: permission.failures ?? [], warnings: permission.warnings ?? [] };
     }, ["Modifier bitmask comes from the selected compiled item table; gameplay effects are not verified."]),
   ];
@@ -130,7 +131,7 @@ export function registerInventoryActions(registry) {
       if (!isEmpty(inv)) return { failures: ["Choose an explicitly selected empty serialized inventory record; capacity is not inferred."] };
     }
     const paths = [...ITEM_FIELDS.map((key) => [...inventoryPath, key]), ...ITEM_FIELDS.map((key) => [...equipmentPath, key])];
-    const permission = gate({ context, editor, profileEvaluation, paths });
+    const permission = inventoryAccess({ context, editor, profileEvaluation, paths });
     const changes = direction === "equip" ? [...copyChanges(inventoryPath, equipmentPath, editor), { path: [...inventoryPath, "item_kind_id"], value: -1 }]
       : [...copyChanges(equipmentPath, inventoryPath, editor), { path: [...equipmentPath, "item_kind_id"], value: -1 }];
     return { targetEntityId: `troops:trp_player:equipment:${input.equipmentSlot}`, changes: permission.failures ? [] : changes, failures: permission.failures ?? [], warnings: [...(permission.warnings ?? []), "Equipment slot schema and item-type mapping are structural checks; runtime use is not IN_GAME_VERIFIED."] };
@@ -147,7 +148,7 @@ export function registerInventoryActions(registry) {
     const expected = ARMOR_SLOT[input.equipmentSlot], compatible = expected ? definition.category.id === expected : WEAPON_CATEGORIES.has(definition.category.id);
     if (!compatible || definition.systemItem) return { failures: ["The selected item is a system item or is incompatible with this equipment slot."] };
     const paths = [...ITEM_FIELDS.map((key) => [...inventoryPath, key]), ...ITEM_FIELDS.map((key) => [...equipmentPath, key])];
-    const permission = gate({ context, editor, profileEvaluation, paths });
+    const permission = inventoryAccess({ context, editor, profileEvaluation, paths });
     return { targetEntityId: `troops:trp_player:equipment:${input.equipmentSlot}`, changes: permission.failures ? [] : replaceChanges(inventoryPath, equipmentPath, editor), failures: permission.failures ?? [], warnings: [...(permission.warnings ?? []), "The previous equipment record is moved back into the selected inventory slot; no item is discarded."] };
   }, ["The previous equipped item is preserved by a full record swap."]));
   registry.register(action("equipment.clearSlot", "Clear equipment slot", "Mark the selected equipment record as empty.", [{ name: "equipmentSlot", type: "enum", values: Object.keys(EQUIPMENT_FIELDS), required: true }], ({ params: input, context, editor, profileEvaluation }) => {
@@ -155,7 +156,7 @@ export function registerInventoryActions(registry) {
     if (i === null || !field) return { failures: ["Choose a valid equipment slot."] };
     const path = ["troops", i, "inventory", "equipped_items", field], item = itemAt(editor, path), catalog = createItemCatalog(context.snapshot.module);
     if (!isOccupied(item, catalog)) return { failures: ["The selected equipment slot is empty or invalid."] };
-    const fieldPath = [...path, "item_kind_id"], permission = gate({ context, editor, profileEvaluation, paths: [fieldPath] });
+    const fieldPath = [...path, "item_kind_id"], permission = inventoryAccess({ context, editor, profileEvaluation, paths: [fieldPath] });
     return { targetEntityId: `troops:trp_player:equipment:${input.equipmentSlot}`, changes: permission.failures ? [] : [{ path: fieldPath, value: -1 }], failures: permission.failures ?? [], warnings: [...(permission.warnings ?? []), "Raw hit_points, _1 and modifier bytes are retained in the now-empty record."] };
   }));
   registry.register(action("equipment.setModifier", "Change equipment modifier", "Change only the modifier byte of an equipped item.", [{ name: "equipmentSlot", type: "enum", values: Object.keys(EQUIPMENT_FIELDS), required: true }, { name: "modifier", type: "integer", required: true }], ({ params: input, context, editor, profileEvaluation }) => {
@@ -164,7 +165,7 @@ export function registerInventoryActions(registry) {
     const path = ["troops", i, "inventory", "equipped_items", field], item = itemAt(editor, path), catalog = createItemCatalog(context.snapshot.module), definition = catalog.getByIndex(item.item_kind_id);
     if (!definition) return { failures: ["The selected equipment slot does not reference a valid item."] };
     if (!itemModifierAllowed(definition, modifier)) return { failures: ["This modifier is not allowed by the selected module's item modifier bitmask."] };
-    const fieldPath = [...path, "modifier"], permission = gate({ context, editor, profileEvaluation, paths: [fieldPath] });
+    const fieldPath = [...path, "modifier"], permission = inventoryAccess({ context, editor, profileEvaluation, paths: [fieldPath] });
     return { targetEntityId: `troops:trp_player:equipment:${input.equipmentSlot}`, changes: permission.failures ? [] : [{ path: fieldPath, value: modifier }], failures: permission.failures ?? [], warnings: permission.warnings ?? [] };
   }));
   return registry;
