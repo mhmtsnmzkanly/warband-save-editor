@@ -47,3 +47,19 @@ export function observedBagEvidence(game, module, dirty = []) {
   for (const id of conflicts) observed.delete(id);
   return observed;
 }
+
+// Recheck the finished batch so later raw changes cannot invalidate its source.
+export function validateObservedCopies(session, module, edits) {
+  const copies = edits.filter(edit => edit.guard === "inventory.copyObserved");
+  if (!copies.length) return;
+  const observed = observedBagEvidence(session.game, module, session.dirtyPaths);
+  for (const { path } of copies) {
+    const index = Number(path[4]);
+    const row = session.game.troops[0].inventory?.inventory_items?.[index];
+    if (!/^troops\.0\.inventory\.inventory_items\.\d+\.(item_kind_id|modifier|hit_points)$/.test(path.join("."))
+      || index >= 30 || !observed?.has(row?.item_kind_id) || row._1 !== 0 || row.modifier !== 0
+      || row.hit_points !== itemRecordDefaults(module.entities.item_kinds[row.item_kind_id], 0).hit_points) {
+      throw Error("The saved example or destination changed. Undo conflicting changes and preview the item again.");
+    }
+  }
+}

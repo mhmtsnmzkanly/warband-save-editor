@@ -148,12 +148,20 @@ export class EditorSession {
     !this.#same(baseline, getPath(this.#game, key.split(".")))).map(([key]) => key); }
   get pendingEdits() {
     const dirty = this.dirtyPaths;
+    const guards = new Map();
+    for (const entry of this.#undo) {
+      for (const command of entry.commands ?? [entry]) {
+        const key = command.path.join(".");
+        if (command.guard) guards.set(key, command.guard);
+        else guards.delete(key);
+      }
+    }
     const edits = dirty.filter(key => !rosterKeys.includes(key)).map((key) => {
       const path = key.split(".");
       const value = getPath(this.#game, path);
       const type = resolveSchema(this.#schema, path, this.#schemas);
       const input = type?.kind === "value" && value && typeof value === "object" && Object.hasOwn(value, "value") ? value.value : value;
-      return { path, value: clone(input) };
+      return { path, value: clone(input), ...(guards.has(key) ? { guard: guards.get(key) } : {}) };
     });
     if (dirty.some(key => rosterKeys.includes(key))) {
       edits.push({ kind: "roster", value: rosterKeys.map(key => clone(this.get(key.split(".")))) });
@@ -257,7 +265,7 @@ export class EditorSession {
   // values are validated before mutation, and an internal failure restores the
   // model, baselines, validation cache and history. Listener failures happen
   // after commit and are returned separately from the applied result.
-  applyAtomicBatch(edits, { label = "Game action" } = {}) {
+  applyAtomicBatch(edits, { label = "Game action", guard } = {}) {
     if (!Array.isArray(edits) || edits.length < 1) throw new TypeError("applyAtomicBatch requires at least one edit");
     const seen = new Set();
     const commands = edits.map(({ path, value: input }) => {
@@ -273,7 +281,7 @@ export class EditorSession {
       if (!validation.ok) throw new RangeError(`${key}: ${validation.errors.join(" ")}`);
       const wmmxIssue = validateWmmxSlotEdit(this.#game, this.#module, normalizedPath, before, validation.value);
       if (wmmxIssue) throw new RangeError(`${key}: ${wmmxIssue.message}`);
-      return { path: normalizedPath, before: clone(before), after: clone(storedEdit(type, before, validation.value)), label: `Edit ${key}` };
+      return { guard, path: normalizedPath, before: clone(before), after: clone(storedEdit(type, before, validation.value)), label: `Edit ${key}` };
     });
     return this.#commitAtomicCommands(commands, label, { notify: "collect" });
   }

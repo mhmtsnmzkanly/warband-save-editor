@@ -12,7 +12,7 @@ export function executeActionPlan({ plan, registry, editor, context, profileEval
   if (!latest.applicable || latest.changes.length !== plan.changes.length || latest.changes.some((change, i) => change.path.join(".") !== plan.changes[i].path.join(".") || !same(change.before, plan.changes[i].before) || !same(change.value, plan.changes[i].value))) {
     throw new Error("Action plan no longer matches the current profile, target or values. Create a new preview.");
   }
-  const commit = editor.applyAtomicBatch(plan.changes.map(({ path, value }) => ({ path, value })), { label: action.title });
+  const commit = editor.applyAtomicBatch(plan.changes.map(({ path, value }) => ({ path, value })), { label: action.title, guard: action.id === "inventory.copyObserved" ? action.id : undefined });
   return Object.freeze({ applied: true, planId: plan.id, paths: Object.freeze(plan.changes.map((change) => change.path.join("."))), revision: commit.revision, dirty: commit.dirty, observerErrors: Object.freeze(commit.observerErrors ?? []) });
 }
 

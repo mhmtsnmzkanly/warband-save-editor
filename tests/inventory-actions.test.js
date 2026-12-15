@@ -1,3 +1,5 @@
+import { validateObservedCopies } from "../src/js/game/items/observed.js";
+import { createSaveWorkerModuleData } from "../src/js/save-worker-module-data.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -277,6 +279,14 @@ test("Diplomacy bag copy requires exact item and troop signatures and a plain sa
   assert.deepEqual(serializeSavedGame(game,mod),data);
   env.editor.redo();
   assert.deepEqual(serializeSavedGame(game,mod),after);
+  const worker = createSaveWorkerModuleData(mod,null,{ observed:true });
+  const edits = env.editor.pendingEdits;
+  assert.equal(edits.filter(e => e.guard && e.path.at(-1) === "item_kind_id").length,2);
+  validateObservedCopies(env.editor,worker,edits);
+  assert.throws(() => validateObservedCopies(env.editor,altered,edits), /saved example/);
+  bag[13].modifier = 1;
+  assert.throws(() => validateObservedCopies(env.editor,worker,edits), /destination/);
+  bag[13].modifier = 0;
   const reopened = parseSavedGame(after,mod).game;
   for (const target of [12,13]) assert.deepEqual(reopened.troops[0].inventory.inventory_items[target],example);
   reopened.troops[0].inventory.inventory_items.splice(12,2,...original);

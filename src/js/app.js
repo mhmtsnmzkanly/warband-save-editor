@@ -3851,7 +3851,7 @@ async function exportSave({ localOnly = false } = {}) {
     ensureSnapshotCurrent();
     const result = activeRawInterpretation
       ? await exportRawSaveInWorker(saveBytes.slice(), { interpretation: activeRawInterpretation, edits, signal, onProgress })
-      : await exportSaveInWorker(saveBytes.slice(), { moduleData: createSaveWorkerModuleData(sourceModule, activeMetadataText), edits, initialValidation, signal, onProgress });
+      : await exportSaveInWorker(saveBytes.slice(), { moduleData: createSaveWorkerModuleData(sourceModule, activeMetadataText, { observed: edits.some(edit => edit.guard === "inventory.copyObserved") }), edits, initialValidation, signal, onProgress });
     ensureSnapshotCurrent();
     if (!result.ok) throw new Error(result.error?.message ?? "The background export failed.");
     const output = new Uint8Array(result.output);

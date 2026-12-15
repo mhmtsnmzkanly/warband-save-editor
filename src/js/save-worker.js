@@ -1,3 +1,4 @@
+import { validateObservedCopies } from "./game/items/observed.js";
 import { estimateModuleBytes } from "./module-analysis-cache.js";
 import { createCheckpoint, readRawSections, readSaveSections, writeSaveSections, verifySaveSections } from "./cooperative-save.js";
 import { MAX_SAVE_FILE_BYTES, parseSavedGame } from "./save.js";
@@ -105,6 +106,7 @@ self.addEventListener("message", async ({ data }) => {
         if (edit.kind === "roster") session.applyPlayerRoster(...edit.value);
         else session.apply(edit.path, edit.value);
       }
+      validateObservedCopies(session, module, data.edits);
       const errors = session.newIssues(await validateGameCooperatively(session.game, module, checkpoint));
       if (errors.length) throw new Error(errors.map(({ path, message }) => `${path}: ${message}`).join("; "));
       const output = await writeSaveSections(session.game, module, checkpoint);
