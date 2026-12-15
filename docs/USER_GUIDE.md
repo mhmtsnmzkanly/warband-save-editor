@@ -47,3 +47,7 @@ Browser parsing and byte-round-trip checks do not prove that Warband will load a
 - Tools > Save Comparison compares two locally selected saves in a worker. Load a compiled module first; choose before/after files, optionally set comma-separated namespaces or a slot name/index and Relations only / Inventory only filters, then compare. The preview is bounded to 40 entries; Download JSON exports the full report, including differences outside the selected filters. Comparison does not modify either selected file. The browser report omits their filenames and paths. The CLI remains available for developer workflows and compatibility/hash details.
 - Diplomacy, ownership transfer, army lifecycle, enterprise lifecycle, inventory capacity/amount creation, family/quest transitions and broader character rules remain unavailable where evidence is incomplete.
 - No Warband executable is available in the project environment; game-runtime validation remains open.
+
+Dropping a .sav creates a separate browser library entry using the current module, if any.
+Check the selected name before editing. Choose Manage Saves from Character or All Kingdoms
+to return to the saved games list and upload panel. Clearing browser storage removes local copies.

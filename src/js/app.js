@@ -695,14 +695,30 @@ async function readSaveFile(file) {
   catch (error) { showError(error); return; }
   if (editorSession?.isDirty && !window.confirm("Discard unsaved changes and open another save?")) return;
   const readRequestGeneration = ++saveReadRequestGeneration;
+  const generation = beginModuleAnalysisRequest();
   try {
     const selectedBytes = new Uint8Array(await file.arrayBuffer());
-    if (readRequestGeneration !== saveReadRequestGeneration) return;
+    const stale = () => readRequestGeneration !== saveReadRequestGeneration || generation !== moduleAnalysisGeneration;
+    if (stale()) return;
+    const record = createLibraryRecord(selectedBytes, file.name, store.get("moduleName"), activeModuleFiles ?? {}, activeMetadataText);
+    await putSaveRecord(record);
+    const entries = await listSaveRecords();
+    if (stale()) return;
+    const url = new URL(location.href);
+    url.searchParams.set("save", record.id);
+    url.searchParams.delete("version");
+    history.pushState({ save: record.id, version: "original" }, "", url);
+    savedRecords = entries;
+    activeSaveId = record.id;
+    activeSaveVersion = "original";
+    activeSaveRecord = record;
+    refreshSavedLibraryUI();
     await displaySaveBytes(selectedBytes, file.name);
   } catch (error) { showError(error); }
 }
 async function displaySaveBytes(selectedBytes, fileName) {
   try {
+    closeManagementViews();
     ++saveSelectionGeneration;
     activeRawInterpretation = null;
     closeInspectorWindows();
@@ -871,6 +887,17 @@ function makeSaveId() {
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function createLibraryRecord(bytes, fileName, moduleName, moduleFiles, metadataText) {
+    const { header } = parseSaveHeader(bytes);
+    return {
+      id: makeSaveId(), fileName: fileName, originalBytes: cloneBytes(bytes), modifiedBytes: null,
+      moduleName, moduleFiles,
+      metadataText,
+      saveName: header.savegame_name.value ?? "", playerName: header.player_name.value ?? "",
+      gameVersion: header.game_version, createdAt: Date.now(), updatedAt: Date.now(),
+    };
+}
+
 async function addSaveToLibrary() {
   if (uploadInProgress || !pendingSaveFile) return;
   uploadInProgress = true;
@@ -878,19 +905,9 @@ async function addSaveToLibrary() {
   try {
     validateSaveFileSize(pendingSaveFile.size);
     const bytes = new Uint8Array(await pendingSaveFile.arrayBuffer());
-    const { header } = parseSaveHeader(bytes);
     const moduleFiles = pendingModuleFiles ?? {};
-    const moduleName = pendingModuleName ?? "No module selected";
-    // Module files are fingerprinted and parsed when staged (and again if
-    // WMMX is replaced). They are immutable in this flow, so do not repeat the
-    // same worker analysis while the user is adding a save to the library.
-    const record = {
-      id: makeSaveId(), fileName: pendingSaveFile.name, originalBytes: cloneBytes(bytes), modifiedBytes: null,
-      moduleName, moduleFiles,
-      metadataText: [...Object.entries(moduleFiles)].find(([name]) => name.endsWith(".wmmx"))?.[1] ?? null,
-      saveName: header.savegame_name.value ?? "", playerName: header.player_name.value ?? "",
-      gameVersion: header.game_version, createdAt: Date.now(), updatedAt: Date.now(),
-    };
+    const metadata = Object.entries(moduleFiles).find(([name]) => name.endsWith(".wmmx"))?.[1] ?? null;
+    const record = createLibraryRecord(bytes, pendingSaveFile.name, pendingModuleName ?? "No module selected", moduleFiles, metadata);
     await putSaveRecord(record);
     savedRecords = await listSaveRecords(); refreshSavedLibraryUI();
     pendingSaveFile = null; pendingModuleFiles = null; pendingModuleName = null;
@@ -969,6 +986,7 @@ async function openSavedVersion(id, version = "original") {
     addDiagnostic("info", `Opened saved entry ${record.id} (${version}).`);
     await displaySaveBytes(bytes, version === "modified" ? (record.modifiedFileName ?? record.fileName.replace(/\.sav$/i, "") + "-edited.sav") : record.fileName);
   } catch (error) {
+    if (generation !== moduleAnalysisGeneration) return;
     resolverContextManager.clear();
     activeSaveId = null; activeSaveRecord = null; activeModule = null; activeModuleFiles = null;
     store.set("showWelcome", true); store.set("showSummary", false); store.set("showData", false);
@@ -1002,17 +1020,7 @@ async function confirmRemoveSavedEntry() {
     savedRecords = await listSaveRecords();
     refreshSavedLibraryUI();
     if (activeSaveId === id) {
-      resolverContextManager.clear();
-      activeSaveId = null; activeSaveVersion = "original"; activeSaveRecord = null; activeModule = null; activeModuleFiles = null;
-      saveBytes = null; game = null; editorSession = null;
-      unsubscribeEditor?.(); unsubscribeEditor = null;
-      const url = new URL(location.href); url.searchParams.delete("save"); url.searchParams.delete("version");
-      try { history.pushState({}, "", url); } catch { /* The current URL remains usable after deleting the local entry. */ }
-      store.batch(() => {
-        store.set("showWelcome", true); store.set("showPlayerWorkspace", false); store.set("showKingdomWorkspace", false);
-        store.set("showData", false); store.set("showSummary", false); store.set("parsed", false); store.set("moduleReady", false);
-        store.set("moduleName", "No module selected");
-      });
+      resetToLibrary();
     }
     document.querySelector("#delete-save-dialog")?.close();
   } catch (error) {
@@ -1035,11 +1043,7 @@ window.addEventListener("popstate", () => {
   const params = new URL(location.href).searchParams;
   const id = params.get("save");
   if (id) void openSavedVersion(id, params.get("version") === "modified" ? "modified" : "original");
-  else {
-    activeSaveId = null; activeSaveRecord = null;
-    store.batch(() => { store.set("showWelcome", true); store.set("showData", false); store.set("showSummary", false); });
-    refreshSavedLibraryUI();
-  }
+  else resetToLibrary(false);
 });
 
 document.querySelector("#save-version-select").addEventListener("change", (event) => {
@@ -1054,15 +1058,29 @@ function openSaveLibraryScreen() {
     refreshSavedLibraryUI();
     return;
   }
+  resetToLibrary();
+}
+
+function resetToLibrary(pushHistory = true) {
+  beginModuleAnalysisRequest();
+  ++saveSelectionGeneration;
+  ++activeParseGeneration;
+  closeManagementViews();
+  closeInspectorWindows();
+  clearProperties();
+  activeMetadataText = null;
+  activeRawInterpretation = null;
+  activeProfileEvaluation = null;
   activeSaveId = null; activeSaveVersion = "original"; activeSaveRecord = null; activeModule = null; activeModuleFiles = null;
   resolverContextManager.clear();
   saveBytes = null; game = null; editorSession = null;
   unsubscribeEditor?.(); unsubscribeEditor = null;
   const url = new URL(location.href); url.searchParams.delete("save"); url.searchParams.delete("version");
-  try { history.pushState({}, "", url); }
+  try { if (pushHistory) history.pushState({}, "", url); }
   catch { /* The current URL remains usable; the library view still opens. */ }
   store.batch(() => {
     store.set("showWelcome", true); store.set("showData", false); store.set("showSummary", false);
+    store.set("hasFile", false); store.set("moduleName", "No module selected");
     store.set("parsed", false); store.set("moduleReady", false); store.set("status", "Choose a save and module files to add another game.");
   });
   refreshSavedLibraryUI();
@@ -2703,13 +2721,17 @@ function itemName(item, index, category) {
   const displayName = [name, moduleDef?.name, moduleDef?.id].find((candidate) => candidate != null && String(candidate).trim() !== "");
   return String(displayName ?? `${category} ${index}`);
 }
-function activateCategory(id) {
-  const definition = categoryDefinitions.get(id);
-  if (!definition || !game) return;
+function closeManagementViews() {
   store.set("showPlayerWorkspace", false);
   store.set("showKingdomWorkspace", false); store.set("kingdomManagementActive", false);
   document.querySelector(".workspace")?.classList.remove("player-mode", "kingdom-mode");
   store.set("playerCharacterActive", false); store.set("playerInventoryActive", false); store.set("playerRelationshipsActive", false); store.set("playerArmyActive", false);
+}
+
+function activateCategory(id) {
+  const definition = categoryDefinitions.get(id);
+  if (!definition || !game) return;
+  closeManagementViews();
   const counts = categoryCounts(game);
   const entries = categoryEntries(id);
   const changedPaths = editorSession?.dirtyPaths ?? [];

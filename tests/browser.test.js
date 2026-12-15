@@ -1228,3 +1228,50 @@ test("offline licenses expose both upstream repositories and license links", asy
     ]);
   } finally { await browser.close(); }
 });
+
+for (const [screen, selector, panel] of [
+  ["Character", '[data-on-click="playerCharacter"]', ".player-management"],
+  ["All Kingdoms", '.category[data-kingdom-section="all"]', ".kingdom-management"],
+  ["drop", null, null],
+]) {
+  test(`library transition from ${screen}`, async () => {
+    const browser = await chromium.launch(chromiumLaunchOptions());
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+      await page.locator("#module-files-manual").setInputFiles(REQUIRED_MODULE_FILES.map(name => resolve(nativeModuleDir, name)));
+      await page.locator(".statusbar").getByText(/Module ready/).waitFor();
+      await page.locator("#save-file").setInputFiles(nativeSavePath);
+      await page.locator("#add-save-entry").click();
+      await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+      const select = page.locator("#save-version-select");
+      const original = await select.inputValue();
+      if (selector) {
+        await page.locator(selector).click();
+        await page.locator(panel).waitFor();
+        await select.selectOption("library");
+        assert.equal(await page.locator(panel).isVisible(), false);
+        await page.locator("#saved-game-list article").waitFor();
+        await page.locator("#add-save-entry").waitFor();
+      } else {
+        await page.evaluate(async () => {
+          const input = document.createElement("input");
+          input.type = "file";
+          input.id = "drop-source";
+          document.body.append(input);
+        });
+        await page.locator("#drop-source").setInputFiles({ name: "B.sav", mimeType: "application/octet-stream", buffer: await readFile(nativeSavePath) });
+        await page.evaluate(() => {
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(document.querySelector("#drop-source").files[0]);
+          document.dispatchEvent(new DragEvent("drop", { dataTransfer }));
+        });
+        await page.waitForFunction(() => document.querySelector('h1[data-text="fileName"]').textContent === "B.sav");
+        assert.notEqual(await select.inputValue(), original);
+        const id = new URL(page.url()).searchParams.get("save");
+        assert.ok(id);
+        assert.equal(await select.inputValue(), id + "|original");
+      }
+    } finally { await browser.close(); }
+  });
+}
