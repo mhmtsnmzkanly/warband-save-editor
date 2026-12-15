@@ -1229,14 +1229,14 @@ test("offline licenses expose both upstream repositories and license links", asy
   } finally { await browser.close(); }
 });
 
-async function dropSave(page, name) {
+async function dropSave(page, name, path = nativeSavePath) {
   await page.evaluate(() => {
     const input = document.createElement("input");
     input.type = "file";
     input.id = "drop-source";
     document.body.append(input);
   });
-  await page.locator("#drop-source").setInputFiles({ name, mimeType: "application/octet-stream", buffer: await readFile(nativeSavePath) });
+  await page.locator("#drop-source").setInputFiles({ name, mimeType: "application/octet-stream", buffer: await readFile(path) });
   await page.evaluate(() => {
     const input = document.querySelector("#drop-source");
     const dataTransfer = new DataTransfer();
@@ -1293,12 +1293,12 @@ for (const [screen, selector, panel] of [
           await page.locator("#export-save").click();
           return await download;
         };
-        await editAndExport(1);
+        const changed = await editAndExport(1);
         const before = await fingerprint();
         assert.notDeepEqual(before[0], before[1]);
         await page.reload();
         await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
-        await dropSave(page, "B.sav");
+        await dropSave(page, "B.sav", await changed.path());
         await page.waitForFunction(() => document.querySelector('h1[data-text="fileName"]').textContent === "B.sav");
         assert.notEqual(await select.inputValue(), original);
         const id = new URL(page.url()).searchParams.get("save");
@@ -1399,5 +1399,72 @@ test("dirty navigation preserves Native gold on cancel and write failure, then s
     await choose("discard");
     await page.locator("#add-save-entry").waitFor();
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("late open and export responses cannot replace a newer save or its status", async () => {
+  const browser = await chromium.launch(chromiumLaunchOptions());
+  try {
+    const page = await browser.newPage({ offline: true });
+    const downloads = [], errors = [];
+    page.on("download", file => downloads.push(file.suggestedFilename()));
+    page.on("pageerror", e => errors.push(e.message));
+    await page.addInitScript(() => {
+      const send = Worker.prototype.postMessage;
+      const listen = Worker.prototype.addEventListener;
+      Worker.prototype.postMessage = function (task, ...args) {
+        this.taskType = task.type;
+        send.call(this, task, ...args);
+      };
+      Worker.prototype.addEventListener = function (type, callback, options) {
+        if (type !== "message") return listen.call(this, type, callback, options);
+        listen.call(this, type, event => {
+          if (this.taskType !== window.holdTask) return callback.call(this, event);
+          window.holdTask = null;
+          window.releaseTask = () => {
+            delete window.releaseTask;
+            callback.call(this, event);
+          };
+        }, options);
+      };
+    });
+    await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+    const select = page.locator("#save-version-select");
+    const parsed = page.locator(".statusbar").getByText(/Save parsed/);
+    const waitForFile = async name => {
+      await page.waitForFunction(name => document.querySelector('h1[data-text="fileName"]').textContent === name, name);
+      await parsed.waitFor();
+      return select.inputValue();
+    };
+    await page.locator("#module-files-manual").setInputFiles(REQUIRED_MODULE_FILES.map(name => resolve(nativeModuleDir, name)));
+    await page.locator(".statusbar").getByText(/Module ready/).waitFor();
+    await page.locator("#save-file").setInputFiles(nativeSavePath);
+    await page.locator("#add-save-entry").click();
+    const a = await waitForFile("sg00.sav");
+    await dropSave(page, "B.sav");
+    const b = await waitForFile("B.sav");
+    await dropSave(page, "C.sav");
+    const c = await waitForFile("C.sav");
+    await page.evaluate(() => { window.holdTask = "open"; });
+    await select.selectOption(a);
+    await page.waitForFunction(() => window.releaseTask !== undefined);
+    await select.selectOption(b);
+    await select.selectOption(c);
+    await waitForFile("C.sav");
+    await page.evaluate(() => window.releaseTask());
+    assert.equal(await select.inputValue(), c);
+    assert.equal(new URL(page.url()).searchParams.get("save"), c.split("|")[0]);
+    await page.evaluate(() => { window.holdTask = "export"; });
+    await page.locator("#export-save").click();
+    await page.waitForFunction(() => window.releaseTask !== undefined);
+    await select.selectOption(b);
+    await waitForFile("B.sav");
+    await page.evaluate(() => window.releaseTask());
+    await page.waitForFunction(() => !document.querySelector("#export-save").disabled);
+    assert.equal(await select.inputValue(), b);
+    assert.equal(await select.locator('option[value$="|modified"]').count(), 0);
+    assert.deepEqual(downloads, []);
+    assert.deepEqual(errors, []);
+    assert.ok(await parsed.isVisible(), await page.locator(".statusbar").innerText());
   } finally { await browser.close(); }
 });

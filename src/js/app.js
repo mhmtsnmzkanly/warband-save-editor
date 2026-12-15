@@ -83,6 +83,12 @@ let saveComparisonReport = null;
 let saveComparisonAbortController = null;
 let saveComparisonGeneration = 0;
 let saveSelectionGeneration = 0;
+let saveTasks = new AbortController();
+function beginSaveSelection() {
+  ++saveSelectionGeneration;
+  saveTasks.abort();
+  saveTasks = new AbortController();
+}
 let saveReadRequestGeneration = 0;
 let activeParseGeneration = 0;
 let exportInProgress = false;
@@ -719,7 +725,7 @@ async function readSaveFile(file) {
 async function displaySaveBytes(selectedBytes, fileName) {
   try {
     closeManagementViews();
-    ++saveSelectionGeneration;
+    beginSaveSelection();
     activeRawInterpretation = null;
     closeInspectorWindows();
     saveBytes = selectedBytes;
@@ -763,6 +769,7 @@ document.querySelector("#module-files-manual").addEventListener("change", async 
   }
 });
 async function analyzeModuleFiles(texts, { metadataText = null, generation = ++moduleAnalysisGeneration } = {}) {
+  if (generation !== moduleAnalysisGeneration) return { stale: true };
   moduleAnalysisAbortController?.abort();
   const abortController = new AbortController();
   moduleAnalysisAbortController = abortController;
@@ -1058,7 +1065,7 @@ async function openSaveLibraryScreen() {
 
 function resetToLibrary(pushHistory = true) {
   beginModuleAnalysisRequest();
-  ++saveSelectionGeneration;
+  beginSaveSelection();
   ++activeParseGeneration;
   closeManagementViews();
   closeInspectorWindows();
@@ -1180,7 +1187,7 @@ async function parseLoadedSave() {
   saveBytes = null;
   store.set("status", "Parsing and verifying save in background…");
   try {
-    const result = await processSaveInWorker(bytes, moduleData);
+    const result = await processSaveInWorker(bytes, moduleData, saveTasks.signal);
     if (selectionGeneration !== saveSelectionGeneration) return;
     saveBytes = new Uint8Array(result.buffer);
     if (parseGeneration !== activeParseGeneration || moduleAtStart !== activeModule) {
@@ -3581,6 +3588,7 @@ async function exportSave({ localOnly = false } = {}) {
   const sourceSession = editorSession;
   const sourceModule = activeModule;
   const sourceGeneration = saveSelectionGeneration;
+  const { signal } = saveTasks;
   const edits = sourceSession.pendingEdits;
   const initialValidation = sourceSession.validationWarnings();
   exportInProgress = true;
@@ -3598,8 +3606,8 @@ async function exportSave({ localOnly = false } = {}) {
     };
     ensureSnapshotCurrent();
     const result = activeRawInterpretation
-      ? await exportRawSaveInWorker(saveBytes.slice(), { interpretation: activeRawInterpretation, edits })
-      : await exportSaveInWorker(saveBytes.slice(), { moduleData: createSaveWorkerModuleData(sourceModule, activeMetadataText), edits, initialValidation });
+      ? await exportRawSaveInWorker(saveBytes.slice(), { interpretation: activeRawInterpretation, edits, signal })
+      : await exportSaveInWorker(saveBytes.slice(), { moduleData: createSaveWorkerModuleData(sourceModule, activeMetadataText), edits, initialValidation, signal });
     ensureSnapshotCurrent();
     if (!result.ok) throw new Error(result.error?.message ?? "The background export failed.");
     const output = new Uint8Array(result.output);
@@ -3621,6 +3629,7 @@ async function exportSave({ localOnly = false } = {}) {
     store.set("status", `Validated copy exported (${output.length.toLocaleString()} bytes).${extensionIssues.length ? ` ${extensionIssues.length} extension warning(s).` : ""}`);
     addDiagnostic("info", `Verified edited copy exported (${output.length.toLocaleString()} bytes).`);
   } catch (error) {
+    if (signal.aborted) return false;
     showError(localOnly ? new Error(`${translate("switch.failed", uiLocale)} ${error.message}`) : error);
     return false;
   }

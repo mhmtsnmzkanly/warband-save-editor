@@ -1,4 +1,4 @@
-**2026-12-15** Native drop isolation covered with identical input bytes and different game_time edits. Dirty navigation covered with Native gold 280 → 450 including quota failure and browser history. Still check different source bytes, rapid switching and export overlap. No game load performed.
+**2026-12-15** Three offline Chromium cases passed together. Dropping a changed Native save preserved both earlier SHA-256 digests. Delayed open and export callbacks left the latest selection, status and versions intact. Dirty navigation retained 450 on quota failure. No game load performed.
 
 **Runtime metadata update (2026-12-11):** Removed the bundled `Native.wmmx` fallback and its UI action. The sample remains only at `tests/fixtures/native_sav_and_module/Native.wmmx` for parser/profile tests. Runtime module parsing and generated ModuleDictionary do not require WMMX; users may still supply a matching WMMX file. Build succeeds; the full test suite was not rerun after this change.
 

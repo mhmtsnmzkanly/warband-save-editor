@@ -1,3 +1,5 @@
+**2026-12-15** Prior save workers are terminated when changing records. Delayed open/export responses, distinct drop bytes and dirty navigation passed together in 47.81 seconds. Next separate module storage from save assets.
+
 **2026-12-15** Dirty navigation now uses a shared save, discard or cancel dialog. Six targeted browser and dictionary checks passed together. Verified Native gold 280 → 450 across history, selector, drop cancellation, module cancellation and simulated IndexedDB failure. Next verify superseded worker results.
 
 **2026-12-15** Standalone build passed. Separate serial runs passed 24 core tests, 2 startup/license checks, 3 library transitions and 2 persistence/export checks (drop repeated with SHA-256 assertions). Pages disabled on GitHub. Build checks run independently of deployment. Next work is unsaved navigation across selector, history, drop and module replacement. See OPEN_EVIDENCE.md.

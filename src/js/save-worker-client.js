@@ -5,7 +5,7 @@ function runWorkerTask(task, bytes = null, signal = null, extraTransfers = []) {
   const worker = new Worker(objectUrl);
   return new Promise((resolve, reject) => {
     const dispose = () => { signal?.removeEventListener("abort", onAbort); worker.terminate(); URL.revokeObjectURL(objectUrl); };
-    const onAbort = () => { dispose(); reject(new DOMException("Module analysis was superseded.", "AbortError")); };
+    const onAbort = () => { dispose(); reject(new DOMException("Background operation was cancelled.", "AbortError")); };
     if (signal?.aborted) { onAbort(); return; }
     worker.addEventListener("message", ({ data }) => { dispose(); resolve(data); }, { once: true });
     worker.addEventListener("error", (event) => {
@@ -21,16 +21,16 @@ function runWorkerTask(task, bytes = null, signal = null, extraTransfers = []) {
   });
 }
 
-export function processSaveInWorker(bytes, moduleData = null) {
-  return runWorkerTask(moduleData ? { type: "open", moduleData } : { type: "open-raw" }, bytes);
+export function processSaveInWorker(bytes, moduleData = null, signal) {
+  return runWorkerTask(moduleData ? { type: "open", moduleData } : { type: "open-raw" }, bytes, signal);
 }
 
-export function exportSaveInWorker(bytes, { moduleData, edits, initialValidation }) {
-  return runWorkerTask({ type: "export", moduleData, edits, initialValidation }, bytes);
+export function exportSaveInWorker(bytes, { moduleData, edits, initialValidation, signal }) {
+  return runWorkerTask({ type: "export", moduleData, edits, initialValidation }, bytes, signal);
 }
 
-export function exportRawSaveInWorker(bytes, { interpretation, edits }) {
-  return runWorkerTask({ type: "export-raw", interpretation, edits }, bytes);
+export function exportRawSaveInWorker(bytes, { interpretation, edits, signal }) {
+  return runWorkerTask({ type: "export-raw", interpretation, edits }, bytes, signal);
 }
 
 export function parseModuleInWorker(files, { signal } = {}) {
