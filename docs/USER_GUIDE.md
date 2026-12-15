@@ -62,3 +62,9 @@ dropping a file or replacing module data prompts you when there are edits.
 - **Cancel** or Escape keeps the current session. If verification or storage fails, the editor stays open with your edits. Check the status bar and available storage before retrying.
 
 Use Export Save to keep a separate file outside the browser.
+
+## Reuse a module offline
+
+In **Modules**, select the folder or required files. Add matching WMMX metadata if needed, then choose **Save module**. This works before selecting any save.
+Choose the stored version by name and the short content ID when adding each save. The most recently used version is marked as a suggestion. Check the exact version yourself. **Inspect without a module** leaves the save unbound.
+Use the same browser profile and storage location when reopening the standalone HTML. A different browser or cleared storage requires importing the files again.

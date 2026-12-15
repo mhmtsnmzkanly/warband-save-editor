@@ -112,16 +112,30 @@
             <input id="save-file" class="visually-hidden" type="file" accept=".sav,application/octet-stream">
             <input id="module-files-manual" class="visually-hidden" type="file" multiple accept=".ini,.txt,.wmmx,text/plain,application/xml,text/xml">
             <input id="module-metadata-file" class="visually-hidden" type="file" accept=".wmmx,application/xml,text/xml">
+            <section class="module-library" aria-labelledby="module-library-title">
+              <h2 id="module-library-title" data-i18n="library.modules">Modules</h2>
+              <label for="stored-module" data-i18n="library.pick">Select a saved module</label>
+              <select id="stored-module"></select>
+              <p class="upload-file-status" id="module-choice-info" aria-live="polite"></p>
+              <div data-i18n="library.upload">Upload a new module</div>
+            </section>
             <div class="upload-actions">
-              <button class="primary" type="button" data-ui-action="chooseUploadSave" data-i18n="panel.chooseSave">Choose a save file</button>
               <button type="button" data-ui-action="selectModule" data-i18n="toolbar.selectModule">Select Module Folder</button>
               <button type="button" data-ui-action="selectModuleFiles" data-i18n="toolbar.selectModuleFiles">Select Module Files</button>
               <button id="select-module-metadata" type="button" hidden data-ui-action="selectModuleMetadata" data-i18n="toolbar.selectMetadata">Select WMMX Metadata (Optional)</button>
             </div>
+            <div class="upload-actions">
+              <p id="upload-module-name" class="upload-file-status" data-i18n="panel.noUploadModule">No module files selected.</p>
+              <button id="store-module" type="button" disabled data-i18n="library.store">Save module</button>
+            </div>
+            <h2 data-i18n="library.saves">Saves</h2>
+            <div class="upload-actions">
+              <button class="primary" type="button" data-ui-action="chooseUploadSave" data-i18n="panel.chooseSave">Choose a save file</button>
+            </div>
             <p id="upload-save-name" class="upload-file-status" data-i18n="panel.noUploadSave">No save file selected.</p>
-            <p id="upload-module-name" class="upload-file-status" data-i18n="panel.noUploadModule">No module files selected.</p>
             <button id="add-save-entry" class="primary" type="button" disabled data-ui-action="addSaveEntry" data-i18n="panel.addSave">Add Save to Library</button>
             <p class="privacy" data-i18n="panel.moduleOptionalHelp">Module tables decode the save body. You may add the save first and attach its matching module afterward; only the header is available until then.</p>
+            <p class="privacy" data-i18n="library.storage">Saved modules and games stay in this browser profile. Clearing site data removes both.</p>
             <p class="privacy" data-i18n="panel.originalSafe">Save data stays in this browser. The original file is never overwritten.</p>
           </div>
           <section class="saved-library" aria-label="Saved games">

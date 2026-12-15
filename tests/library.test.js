@@ -80,3 +80,52 @@ test("v2 Native migration survives interruption and failed writes, then shares o
     }), [1, 2, true, true, 3, true]);
   } finally { await browser.close(); }
 });
+
+test("one standalone module survives a browser restart and serves two offline saves", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const profile = await mkdtemp(resolve(tmpdir(), "warband-storage-"));
+  const url = pathToFileURL(resolve("dist/index.html")).href;
+  const folder = resolve("tests/fixtures/native_sav_and_module");
+  const launch = () => chromium.launchPersistentContext(profile, {
+    executablePath: process.env.CHROMIUM_PATH, offline: true, args: ["--no-sandbox", "--disable-dev-shm-usage"],
+  });
+  let context;
+  try {
+    context = await launch();
+    let page = context.pages()[0];
+    await page.goto(url);
+    await page.locator("#module-files-manual").setInputFiles(REQUIRED_MODULE_FILES.map(name => resolve(folder, name)));
+    await page.locator("#store-module").click();
+    await page.locator(".statusbar").getByText("Module saved in this browser.").waitFor();
+    const id = await page.locator("#stored-module").inputValue();
+    assert.match(id, /^[a-f0-9]{64}$/);
+    await context.close();
+    context = await launch();
+    page = context.pages()[0];
+    await page.goto(url);
+    const select = page.locator("#stored-module");
+    for (const name of ["A.sav", "B.sav"]) {
+      await page.waitForFunction(id => [...document.querySelector("#stored-module").options].some(o => o.value === id), id);
+      assert.equal(await select.inputValue(), "");
+      await select.selectOption(id);
+      await page.waitForFunction(() => !document.querySelector("#stored-module").disabled);
+      await page.locator("#save-file").setInputFiles({ name, mimeType: "application/octet-stream", buffer: await readFile(resolve(folder, "sg00.sav")) });
+      await page.locator("#add-save-entry").click();
+      await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+      await page.locator('[data-on-click="playerCharacter"]').click();
+      await page.locator(".stat-summary").filter({ hasText: "Gold" }).getByText("280", { exact: true }).waitFor();
+      await page.locator("#save-version-select").selectOption("library");
+      await select.waitFor();
+    }
+    assert.equal(await page.locator("#saved-game-list article").count(), 2);
+    assert.equal(await select.locator("option").count(), 2);
+    await page.reload();
+    await page.locator("#saved-game-list article").filter({ hasText: "B.sav" }).getByText("Original").click();
+    await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+    assert.equal(await page.locator('h1[data-text="fileName"]').textContent(), "B.sav");
+  } finally {
+    await context?.close();
+    await rm(profile, { recursive: true, force: true });
+  }
+});

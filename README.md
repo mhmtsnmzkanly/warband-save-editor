@@ -10,7 +10,7 @@ The welcome screen adds saves and selected module files to the local browser lib
 
 ## Open the standalone build
 
-Run `npm run build`, then open `dist/index.html` directly in a modern browser. The welcome screen is where saves and module files are selected and added to the local library. Opening a library entry navigates to `?save=<id>`; the header selector switches between **Original** and **Modified** versions. Verified export and **Save and switch** create a Modified version. Identical module content is stored once in the current browser profile. Lime CSR JS v0.6.4 is bundled into this file; no server or network access is needed for the interface. Browser storage can be cleared or evicted by browser policy, so use **Export Save** to keep a separate file copy.
+Run `npm run build`, then open `dist/index.html` directly in a modern browser. The welcome screen is where saves and module files are selected and added to the local library. Opening a library entry navigates to `?save=<id>`; the header selector switches between **Original** and **Modified** versions. Verified export and **Save and switch** create a Modified version. Use **Save module** to keep a version independently and select it for multiple saves in the same browser profile. Lime CSR JS v0.6.4 is bundled into this file; no server or network access is needed for the interface. Browser storage can be cleared or evicted by browser policy, so use **Export Save** to keep a separate file copy.
 
 ## Development
 

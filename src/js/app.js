@@ -15,6 +15,7 @@ import { gameEnums } from "./enums.js";
 import { ExtensionRegistry } from "./extensions.js";
 import { createExampleExtension } from "./example-extension.js";
 import { generateWmmxFragments } from "./wmmx-generator.js";
+import { createModulePicker } from "./module-library-ui.js";
 import { createSaveHistory, createSwitchGuard } from "./save-navigation.js";
 import { applyTextDictionary, translate } from "./i18n.js";
 import { cloneBytes, deleteSaveRecord, getSaveRecord, listSaveRecords, migrateLegacySaves, putSaveRecord, saveModifiedVersion } from "./library.js";
@@ -837,6 +838,23 @@ async function reanalyzeActiveModule() {
     setModuleIntelligenceStatus("Module analysis refreshed. Save data and edit history were preserved.");
   } catch (error) { setModuleIntelligenceStatus(`Module reanalysis failed: ${error.message}`); }
 }
+const modulePicker = createModulePicker({
+  t: key => translate(key, uiLocale),
+  begin: beginModuleAnalysisRequest,
+  current: generation => generation === moduleAnalysisGeneration,
+  report: message => store.set("status", message),
+  error: showError,
+  selectFiles(name, files) {
+    pendingModuleName = name;
+    pendingModuleFiles = files;
+    document.querySelector("#upload-module-name").textContent = name ?? translate("panel.noUploadModule");
+    const metadata = document.querySelector("#select-module-metadata");
+    metadata.hidden = !files;
+    metadata.textContent = translate(files?.["selected.wmmx"] ? "toolbar.replaceMetadata" : "toolbar.selectMetadata");
+    document.querySelector("#add-save-entry").disabled = !pendingSaveFile;
+  },
+});
+
 async function stageUploadModuleFiles(files, moduleName = null) {
   if (!files.length) return;
   const generation = beginModuleAnalysisRequest();
@@ -850,17 +868,18 @@ async function stageUploadModuleFiles(files, moduleName = null) {
     if (parsed.stale) return;
     if (!parsed.ok) throw new Error(`Module folder is missing: ${parsed.missing.join(", ")}`);
     pendingModuleFiles = Object.fromEntries(texts);
-    pendingModuleName = moduleName ?? files.find((file) => file.webkitRelativePath)?.webkitRelativePath.split("/")[0] ?? "Selected module";
+    pendingModuleName = moduleName ?? files.find((file) => file.webkitRelativePath)?.webkitRelativePath.split("/")[0] ?? parsed.module.settings?.module_name ?? "Selected module";
+    modulePicker.stage(pendingModuleName, pendingModuleFiles);
     const metadataFile = files.find((file) => file.name.toLowerCase().endsWith(".wmmx"));
     document.querySelector("#upload-module-name").textContent = `${pendingModuleName} · ${texts.size} required/metadata file(s)`;
     document.querySelector("#select-module-metadata").hidden = Boolean(parsed.module.metadata);
     document.querySelector("#add-save-entry").disabled = !pendingSaveFile;
-    const statusMessage = `Module ready: ${pendingModuleName}${metadataFile ? ` with ${metadataFile.name}` : ""}. Add a save to store it in this browser.`;
+    const statusMessage = `Module ready: ${pendingModuleName}${metadataFile ? ` with ${metadataFile.name}` : ""}. Use Save module or add a save.`;
     store.set("status", statusMessage);
     addDiagnostic("info", statusMessage);
   } catch (error) {
-    pendingModuleFiles = null;
-    pendingModuleName = null;
+    if (generation !== moduleAnalysisGeneration) return;
+    modulePicker.reset();
     document.querySelector("#upload-module-name").textContent = translate("panel.noUploadModule");
     document.querySelector("#add-save-entry").disabled = true;
     showError(error);
@@ -880,6 +899,7 @@ async function stageUploadMetadataFile(file) {
     const parsed = await analyzeModuleFiles(moduleTexts, { generation });
     if (parsed.stale) return;
     pendingModuleFiles = Object.fromEntries(moduleTexts);
+    modulePicker.stage(pendingModuleName, pendingModuleFiles);
     document.querySelector("#upload-module-name").textContent = `${pendingModuleName} · WMMX ${file.name}`;
     document.querySelector("#select-module-metadata").hidden = false;
     document.querySelector("#select-module-metadata").textContent = translate("toolbar.replaceMetadata");
@@ -906,7 +926,7 @@ function createLibraryRecord(bytes, fileName, moduleName, moduleFiles, metadataT
 }
 
 async function addSaveToLibrary() {
-  if (uploadInProgress || !pendingSaveFile) return;
+  if (uploadInProgress || !pendingSaveFile || document.querySelector("#stored-module").disabled) return;
   uploadInProgress = true;
   const button = document.querySelector("#add-save-entry"); button.disabled = true;
   try {
@@ -917,7 +937,8 @@ async function addSaveToLibrary() {
     const record = createLibraryRecord(bytes, pendingSaveFile.name, pendingModuleName ?? "No module selected", moduleFiles, metadata);
     await putSaveRecord(record);
     savedRecords = await listSaveRecords(); refreshSavedLibraryUI();
-    pendingSaveFile = null; pendingModuleFiles = null; pendingModuleName = null;
+    pendingSaveFile = null; modulePicker.reset();
+    await modulePicker.refresh();
     document.querySelector("#upload-save-name").textContent = translate("panel.noUploadSave");
     document.querySelector("#upload-module-name").textContent = translate("panel.noUploadModule");
     navigateToSavedVersion(record.id, "original", true);
@@ -1036,11 +1057,12 @@ async function confirmRemoveSavedEntry() {
 function startSaveLibrary() {
   const params = new URL(location.href).searchParams;
   const id = params.get("save"), version = params.get("version") === "modified" ? "modified" : "original";
+  void modulePicker.refresh().catch(showError);
   listSaveRecords().then((records) => {
     savedRecords = records; refreshSavedLibraryUI();
     if (id) void openSavedVersion(id, version);
     if (records.some(record => !Object.hasOwn(record, "moduleId"))) {
-      void migrateLegacySaves().then(listSaveRecords).then(entries => { savedRecords = entries; refreshSavedLibraryUI(); }).catch(showError);
+      void migrateLegacySaves().then(listSaveRecords).then(entries => { savedRecords = entries; refreshSavedLibraryUI(); return modulePicker.refresh(); }).catch(showError);
     }
   }).catch(showError);
 }
@@ -1080,6 +1102,8 @@ function resetToLibrary(pushHistory = true) {
   resolverContextManager.clear();
   saveBytes = null; game = null; editorSession = null;
   unsubscribeEditor?.(); unsubscribeEditor = null;
+  modulePicker.reset();
+  void modulePicker.refresh().catch(showError);
   if (pushHistory) setSaveAddress(null);
   store.batch(() => {
     store.set("showWelcome", true); store.set("showData", false); store.set("showSummary", false);
