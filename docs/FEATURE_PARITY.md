@@ -109,7 +109,7 @@ Test names below omit the tests/ prefix and .test.js suffix. A listed suite iden
 | Characters and skills | Troops, character resolver | Filter, inspect and edit supported values | character-management-ui |
 | Relationships | Troop, faction and settlement mappings | Preview individual and bulk changes on verified paths | relationship-ui, bulk-relationships-browser, faction-settlement-browser |
 | Kingdoms, nobles and diplomacy | Political membership, directional relations and truce days | Inspect, edit supported direct fields, war transition unverified | kingdom-management-ui, nobility-kingdom-browser |
-| Territories and properties | Settlement slots and parties | Inspect ownership, transfer needs evidence | kingdom-resolver |
+| Territories and properties | Settlement slots and parties | Follow owners and fiefs, inspect garrisons and field parties, transfer needs evidence | kingdom-resolver, forces, kingdom-management-ui |
 | Enterprises | Candidate slots | Inspect candidate evidence | enterprise-resolver |
 | Quests | Quest records | Inspect candidate state | quest-resolver |
 | Comparison | Two saves | Read-only differences | compare-saves |

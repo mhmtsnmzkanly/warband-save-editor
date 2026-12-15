@@ -1,3 +1,5 @@
+**2026-12-15** Harlaus → Praven → owner → Back restored the selected fief, search and kingdom detail tab. Corrected a hidden owner button after the first route test failed. Force, navigation and translation tests passed together 6/6 in 22.01 s.
+
 **2026-12-15** Directional diplomacy timers and blocked declaration review passed with kingdom resolver, offline UI and translation checks (18/18 in 42.82 s). See OE-01.
 
 **2026-12-15** Army dialog filtered militia by faction and level, added 10 and transferred 4 to skirmishers. Offline Chromium undo, redo and export reparse passed in the targeted 22.00 s run. Translation tests passed separately (3/3).

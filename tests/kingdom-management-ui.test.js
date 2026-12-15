@@ -62,6 +62,25 @@ test("Kingdom management is read-only, resolver-backed, navigable and safe on in
     assert.match(await page.locator(".kingdom-detail-panel:visible").innerText(), /Candidate/i);
     await page.screenshot({ path: join(screenshotDir, "kingdom-overview-and-nobles.png") });
 
+    await page.locator(".kingdom-detail-panel:visible .relationship-grid-row").filter({ hasText: "trp_kingdom_1_lord" }).locator("[data-on-click=kingdomSelectNoble]").click();
+    const noble = page.locator('[data-show="kingdomNobilityActive"]');
+    const search = noble.locator("input[type=search]");
+    await search.fill("Harlaus");
+    const fief = noble.locator("[data-on-click=kingdomSelectTerritory]").first();
+    const name = await fief.innerText();
+    await fief.click();
+    const territory = page.locator('[data-show="kingdomTerritoriesActive"]');
+    assert.equal(await territory.locator('[data-text="selectedKingdomTerritory.name"]').innerText(), name);
+    assert.match(await territory.locator('[data-text="selectedKingdomTerritory.strengthLabel"]').innerText(), /troops.*wounded/);
+    await territory.locator(".relationship-grid-row").filter({has:page.locator("[data-on-click=kingdomSelectTerritory]").getByText(name, {exact:true})}).locator("[data-on-click=kingdomOpenTerritoryOwner]").click();
+    assert.match(await noble.locator('[data-text="selectedNobilityRow.name"]').innerText(), /Harlaus/);
+    const back = page.locator("[data-on-click=kingdomBack]");
+    await back.click();
+    assert.equal(await territory.locator('[data-text="selectedKingdomTerritory.name"]').innerText(), name);
+    await back.click();
+    assert.equal(await search.inputValue(), "Harlaus");
+    await back.click();
+    assert.equal(await page.locator('[data-show="kingdomDetailNobles"]').isVisible(), true);
     await kingdomView(page, "Nobility");
     await page.locator(".kingdom-nobility-table .relationship-grid-row").first().waitFor();
     assert.ok(await page.locator(".kingdom-nobility-table .relationship-grid-row").count() > 50);
@@ -103,6 +122,7 @@ test("Kingdom management is read-only, resolver-backed, navigable and safe on in
     assert.equal(await page.locator(".kingdom-screen-heading h1").isVisible(), true);
     await page.screenshot({ path: join(screenshotDir, "kingdom-1920x1080.png") });
 
+    await page.close();
     const fallbackPage = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     fallbackPage.setDefaultTimeout(20000);
     fallbackPage.on("pageerror", (error) => pageErrors.push(error.stack || error.message));
