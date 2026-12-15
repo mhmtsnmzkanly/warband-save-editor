@@ -1,3 +1,5 @@
+**2026-12-15** Cancellation through next animation frame measured 2.9 ms Native and 7.5 ms Big Diff in the same two-test run. The first Big Diff accessibility heading wait timed out. Retest checked the exact file name, address, library count and access to game_time after cancellation.
+
 **2026-12-15** Offline persistent-profile test created A and B from one Native version, restarted and refreshed, edited B with bread, ten militia and four promotions, visited Harlaus and Praven, exported and reopened Modified. Verified both originals and exported copy by SHA-256, no A modification. Three library tests passed together in 49.26 s.
 
 **2026-12-15** Transfer review covers linked villages, same owner, player, unassigned and unresolved owner. Fixed Escape handling after a search retained the open modal. The new run passed 7/7 in 32.07 s. No ownership write. See OE-01.

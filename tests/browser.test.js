@@ -1470,20 +1470,21 @@ test("late open and export responses cannot replace a newer save or its status",
   } finally { await browser.close(); }
 });
 
-test("real worker progress can be cancelled without replacing the active Native editor", async () => {
+for (const [label, folder, save] of [["Native", nativeModuleDir, nativeSavePath], ["Big Diff", moduleDir, savePath]]) {
+test(`real worker progress can be cancelled without replacing the active ${label} editor`, async () => {
   const browser = await chromium.launch(chromiumLaunchOptions());
   try {
     const page = await browser.newPage({ offline: true });
     await page.goto(pathToFileURL(resolve("dist/index.html")).href);
-    await page.locator("#module-files-manual").setInputFiles(REQUIRED_MODULE_FILES.map(name => resolve(nativeModuleDir, name)));
+    await page.locator("#module-files-manual").setInputFiles(REQUIRED_MODULE_FILES.map(name => resolve(folder, name)));
     await page.locator(".statusbar").getByText(/Module ready/).waitFor();
-    await page.locator("#save-file").setInputFiles(nativeSavePath);
+    await page.locator("#save-file").setInputFiles(save);
     await page.locator("#add-save-entry").click();
-    await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+    await page.locator(".statusbar").getByText(/Save parsed|Selected module does not match/).waitFor();
     const original = page.url();
-    await page.locator('[data-on-click="playerCharacter"]').click();
+    if (label === "Native") await page.locator('[data-on-click="playerCharacter"]').click();
     const gold = page.locator(".stat-summary").filter({ hasText: "Gold" }).getByText("280", { exact: true });
-    await gold.waitFor();
+    if (label === "Native") await gold.waitFor();
     await page.evaluate(() => {
       const panel = document.querySelector("#operation-progress");
       const observer = new MutationObserver(() => {
@@ -1498,19 +1499,27 @@ test("real worker progress can be cancelled without replacing the active Native 
       });
       observer.observe(panel, { subtree: true, childList: true });
     });
-    await dropSave(page, "cancelled.sav");
+    await dropSave(page, "cancelled.sav", save);
     await page.waitForFunction(() => window.cancelResult);
     const result = await page.evaluate(() => window.cancelResult);
-    console.log("Native cancellation", result);
+    console.log(label, "cancellation", result);
     assert.ok(result.ms < 500 && result.hidden);
     await page.locator(".statusbar").getByText(/Operation cancelled/).waitFor();
     assert.equal(page.url(), original);
     assert.equal(await page.locator('#save-version-select option[value$="|original"]').count(), 1);
+    if (label === "Big Diff") {
+      assert.equal(await page.locator('h1[data-text="fileName"]').textContent(), "sg00-big-diff-module.sav");
+      await page.locator('[data-category-id="game_data"]').click();
+      await page.locator('[data-key="game_data:0"]').click();
+      await page.getByRole("textbox", {name:"game_time"}).waitFor();
+      return;
+    }
     await gold.waitFor();
     await page.getByRole("button", { name: "+1,000" }).click();
     await page.locator(".stat-summary").filter({ hasText: "Gold" }).getByText("1,280", { exact: true }).waitFor();
   } finally { await browser.close(); }
 });
+}
 
 test("one changed item ID warns without blocking verified Native gold edits", async () => {
   const browser = await chromium.launch(chromiumLaunchOptions());
