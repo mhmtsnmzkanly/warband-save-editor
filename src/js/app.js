@@ -3830,7 +3830,7 @@ async function runSaveComparison() {
     const [beforeBuffer, afterBuffer] = await Promise.all([beforeFile.arrayBuffer(), afterFile.arrayBuffer()]);
     if (controller.signal.aborted || generation !== saveComparisonGeneration) return;
     const result = await compareSavesInWorker(new Uint8Array(beforeBuffer), new Uint8Array(afterBuffer), {
-      moduleData: createSaveWorkerModuleData(activeModule, activeMetadataText),
+      moduleData: createSaveWorkerModuleData(activeModule, activeMetadataText, { comparison: true }),
       filters: comparisonFiltersFromUi(), signal: controller.signal,
     });
     if (controller.signal.aborted || generation !== saveComparisonGeneration) return;

@@ -211,3 +211,20 @@ function makeValue(type, name, context, owner) {
   }
   throw new Error(`Unhandled schema type ${type.kind}`);
 }
+
+test("compact worker tables preserve absent records, and comparison retains source labels", () => {
+  const entities = {
+    factions: [{ id: "fac_a" }, { id: "fac_b", present: false }],
+    troops: [{ flags: 16n, id: "trp_a" }, null],
+    sourceNotes: "not used by codecs",
+  };
+  const module = { entities, settings: {} };
+  const compact = createSaveWorkerModuleData(module);
+  assert.equal(compact.entities.factions.length, 2);
+  assert.equal(compact.entities.factions[0], undefined);
+  assert.equal(compact.entities.factions[1].present, false);
+  assert.equal(compact.entities.troops[0].flags, 16n);
+  assert.equal(compact.entities.troops[1], undefined);
+  assert.equal(compact.entities.sourceNotes, undefined);
+  assert.deepEqual(createSaveWorkerModuleData(module, null, { comparison: true }).entities, entities);
+});

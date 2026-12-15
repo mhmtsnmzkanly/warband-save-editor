@@ -1,13 +1,24 @@
 /**
- * Build the module payload needed by save parsing/validation workers.
- * The UI keeps complete compiled definitions; a save worker needs collection
- * lengths for reference checks, and troop flags for dynamic player-stack
- * counts. Menu records can be very large, so omit their payload when WMMX is
- * absent (menu records have no save-side slots or conditional field rules).
+ * A module-backed codec needs troop flags for dynamic stack lengths and
+ * collection bounds plus presence flags for validation. WMMX and comparison
+ * also resolve names and identities, so retain complete definitions there.
  */
-export function createSaveWorkerModuleData(module, metadataText = null) {
+export function createSaveWorkerModuleData(module, metadataText = null, { comparison = false } = {}) {
   if (!module?.entities || !module?.settings) throw new TypeError("A parsed module is required for save worker data.");
-  const entities = { ...module.entities };
-  if (metadataText == null && Array.isArray(entities.menus)) entities.menus = new Array(entities.menus.length);
+  const entities = {};
+  for (const [name, rows] of Object.entries(module.entities)) {
+    if (comparison || metadataText != null) {
+      entities[name] = rows;
+      continue;
+    }
+    if (!Array.isArray(rows)) continue;
+    const bounds = new Array(rows.length);
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (name === "troops" && row) bounds[i] = { flags: row.flags, present: row.present };
+      else if (row?.present === false) bounds[i] = { present: false };
+    }
+    entities[name] = bounds;
+  }
   return { entities, settings: module.settings, metadataText, fingerprint: module.fingerprint ?? null };
 }
