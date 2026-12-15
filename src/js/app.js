@@ -17,7 +17,7 @@ import { createExampleExtension } from "./example-extension.js";
 import { generateWmmxFragments } from "./wmmx-generator.js";
 import { createSaveHistory, createSwitchGuard } from "./save-navigation.js";
 import { applyTextDictionary, translate } from "./i18n.js";
-import { cloneBytes, deleteSaveRecord, getSaveRecord, listSaveRecords, putSaveRecord } from "./library.js";
+import { cloneBytes, deleteSaveRecord, getSaveRecord, listSaveRecords, migrateLegacySaves, putSaveRecord, saveModifiedVersion } from "./library.js";
 import { gameProfileRegistry } from "./game/profiles/index.js";
 import { createResolverContextManager } from "./game/resolvers/context.js";
 import { createInventoryResolver } from "./game/resolvers/inventory.js";
@@ -1039,6 +1039,9 @@ function startSaveLibrary() {
   listSaveRecords().then((records) => {
     savedRecords = records; refreshSavedLibraryUI();
     if (id) void openSavedVersion(id, version);
+    if (records.some(record => !Object.hasOwn(record, "moduleId"))) {
+      void migrateLegacySaves().then(listSaveRecords).then(entries => { savedRecords = entries; refreshSavedLibraryUI(); }).catch(showError);
+    }
   }).catch(showError);
 }
 
@@ -3613,7 +3616,7 @@ async function exportSave({ localOnly = false } = {}) {
     const output = new Uint8Array(result.output);
     if (sourceRecord) {
       const changes = { modifiedBytes: cloneBytes(output), modifiedFileName: outputName, updatedAt: Date.now() };
-      await putSaveRecord({ ...sourceRecord, ...changes });
+      await saveModifiedVersion(sourceRecord.id, changes);
       ensureSnapshotCurrent();
       Object.assign(sourceRecord, changes);
       savedRecords = savedRecords.map(record => record.id === sourceRecord.id

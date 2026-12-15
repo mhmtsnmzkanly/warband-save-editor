@@ -147,7 +147,7 @@ test("ambiguous module-less layouts remain opaque and cannot be exported", async
     assert.equal(await page.locator(".status-right").innerText(), "Read-only");
     const storedBytes = await page.evaluate(async () => {
       const database = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("mb-warband-save-editor", 2);
+        const request = indexedDB.open("mb-warband-save-editor");
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
@@ -179,7 +179,7 @@ test("byte-ambiguous module-less save stays opaque and retains its exact origina
     assert.equal(await page.locator("#export-save").isDisabled(), true);
     const storedBytes = await page.evaluate(async () => {
       const database = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("mb-warband-save-editor", 2);
+        const request = indexedDB.open("mb-warband-save-editor");
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
@@ -212,7 +212,7 @@ test("candidate-capped module-less save stays opaque and retains its exact origi
     assert.equal(await page.locator("#export-save").isDisabled(), true);
     const storedBytes = await page.evaluate(async () => {
       const database = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("mb-warband-save-editor", 2);
+        const request = indexedDB.open("mb-warband-save-editor");
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
@@ -245,7 +245,7 @@ test("malformed module-less body reports a safe parse error and keeps the origin
     assert.equal(await page.locator("#export-save").isDisabled(), true);
     const storedBytes = await page.evaluate(async () => {
       const database = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("mb-warband-save-editor", 2);
+        const request = indexedDB.open("mb-warband-save-editor");
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
