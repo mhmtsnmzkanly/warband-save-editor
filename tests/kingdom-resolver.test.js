@@ -196,3 +196,15 @@ test("resolver is read-only, reflects edits and undo/redo, and old context is in
   manager.activate({ game: clone(nativeGame), module: nativeModule, profileEvaluation: evaluation() });
   assert.equal(oldResolver.listKingdoms().status, "UNAVAILABLE");
 });
+
+test("Native truce and provocation timers are directional and offset by kingdoms_begin", () => {
+  const game = clone(nativeGame);
+  const [start,a,b] = ["fac_player_supporters_faction","fac_kingdom_1","fac_kingdom_2"].map(id => findModuleIndex(nativeModule,"factions",id));
+  game.factions[a].slots[120+b-start] = 12n;
+  game.factions[b].slots[120+a-start] = 8n;
+  game.factions[a].slots[130+b-start] = 3n;
+  game.factions[b].slots[130+a-start] = -1n;
+  const pair = createKingdomResolver(context(game)).getRelationships(a).value.find(row => row.target.index === b);
+  assert.deepEqual(pair.outgoing, { truce: 12, provocation: 3 });
+  assert.deepEqual(pair.incoming, { truce: 8, provocation: null });
+});

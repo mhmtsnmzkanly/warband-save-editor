@@ -259,10 +259,23 @@ export function createKingdomResolver(context) {
     const kingdom = classifyFaction(factionReference);
     if (!kingdom.value) return { status: kingdom.status, value: undefined, issues: kingdom.issues };
     if (!kingdom.value.isKingdomFamily) return { status: UNSUPPORTED, value: undefined, issues: ["The selected faction is not in the Native kingdom family."] };
+    const snapshot = getResolverSnapshot(context);
+    const begin = findModuleIndex(snapshot.module, "factions", "fac_player_supporters_faction");
+    // Native diplomacy_faction_get_diplomatic_status_with_faction offsets by kingdoms_begin.
+    function timers(actor, target) {
+      const offset = target - begin;
+      const read = base => {
+        if (begin < 0 || offset < 0 || offset >= 10) return null;
+        const days = safeInteger(snapshot.game.factions[actor]?.slots?.[base + offset]);
+        return days !== null && days >= 0 ? days : null;
+      };
+      return { truce: read(120), provocation: read(130) };
+    }
     const others = listKingdoms().value ?? [];
     const values = others.filter((other) => other.reference.index !== kingdom.value.reference.index).map((other) => {
       const relation = relationships.getFactionRelation(kingdom.value.reference.index, other.reference.index);
-      return { target: other.reference, displayName: other.displayName, status: relation.status, relation: relation.value ? { sourceToTarget: relation.value.sourceToTarget, targetToSource: relation.value.targetToSource, symmetry: relation.value.symmetry, sourcePaths: relation.value.sourcePaths, compatibility: relation.value.compatibility, evidence: relation.value.evidence, interpretation: "Raw stored faction relation; not converted to engine scale or interpreted as war/peace." } : undefined, issues: relation.issues ?? [] };
+      const a = kingdom.value.reference.index, b = other.reference.index;
+      return { outgoing: timers(a,b), incoming: timers(b,a), target: other.reference, displayName: other.displayName, status: relation.status, relation: relation.value ? { sourceToTarget: relation.value.sourceToTarget, targetToSource: relation.value.targetToSource, symmetry: relation.value.symmetry, sourcePaths: relation.value.sourcePaths, compatibility: relation.value.compatibility, evidence: relation.value.evidence, interpretation: "Raw stored faction relation; not converted to engine scale or interpreted as war/peace." } : undefined, issues: relation.issues ?? [] };
     });
     return { status: CONDITIONAL, value: values, issues: [] };
   }

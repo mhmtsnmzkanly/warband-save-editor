@@ -1,3 +1,5 @@
+**2026-12-15** Directional diplomacy timers and blocked declaration review passed with kingdom resolver, offline UI and translation checks (18/18 in 42.82 s). See OE-01.
+
 **2026-12-15** Army dialog filtered militia by faction and level, added 10 and transferred 4 to skirmishers. Offline Chromium undo, redo and export reparse passed in the targeted 22.00 s run. Translation tests passed separately (3/3).
 
 **2026-12-15** Direct roster history and export replay keep both arrays together. Editor and party tests passed 14/14 in 11.78 seconds, including scalar edits before a row shift and byte-identical reset. Game acceptance remains open.

@@ -358,6 +358,13 @@ mount({
     kingdomOpenTerritoryOwner({ scope }) { if (scope?.row?.ownerIndex !== null && scope?.row?.ownerIndex !== undefined) openPlayerRawRecord("troops", scope.row.ownerIndex); },
     kingdomOpenSelectedTerritoryRaw() { const row = store.get("selectedKingdomTerritory"); if (row) openPlayerRawRecord("parties", row.index); },
     kingdomSelectedChanged({ element }) { const id = element.value; if (!store.get("kingdomRows").some((row) => row.id === id)) return; store.set("kingdomSelectedId", id); refreshKingdomManagementViewModel(); },
+    inspectWar({ scope }) {
+      const row = scope.row;
+      const dialog = document.querySelector("#war-dialog");
+      dialog.querySelector("h2").textContent = store.get("selectedKingdomRow").name + " → " + row.name;
+      dialog.querySelector("output").textContent = row.timers;
+      dialog.showModal();
+    },
     kingdomSelectDiplomacyKingdom({ scope }) { const id = scope?.row?.id; if (id && store.get("kingdomRows").some((row) => row.id === id)) { store.set("kingdomSelectedId", id); refreshKingdomManagementViewModel(); } },
     kingdomOpenPlayerRelationships() { activatePlayerSection("relationships"); },
     charactersAll() { activateCharacterManagement("all"); },
@@ -2010,7 +2017,22 @@ function refreshKingdomManagementViewModel() {
     const selectedKingdom = rows.find((row) => row.id === store.get("kingdomSelectedId"));
     if (selectedKingdom) store.set("kingdomNameDraft", selectedKingdom.name);
     if (store.get("kingdomNameActionPreview")?.plan?.revision !== editorSession?.revision) store.set("kingdomNameActionPreview", null);
-    store.set("kingdomDiplomacyRows", (selectedKingdom?.relations?.value ?? []).map((entry) => ({ id: entry.target.symbol ?? `faction:${entry.target.index}`, index: entry.target.index, symbol: entry.target.symbol ?? `faction_${entry.target.index}`, name: displayEntityName(entry.displayName) ?? entry.target.symbol ?? `Faction ${entry.target.index}`, forward: entry.relation?.sourceToTarget?.value ?? null, reverse: entry.relation?.targetToSource?.value ?? null, forwardText: entry.relation?.sourceToTarget?.value === undefined ? relationshipViewStatus(entry.status) : String(entry.relation.sourceToTarget.value), reverseText: entry.relation?.targetToSource?.value === undefined ? relationshipViewStatus(entry.status) : String(entry.relation.targetToSource.value), symmetry: entry.relation?.symmetry ?? "Unavailable", status: relationshipViewStatus(entry.status), limitations: entry.relation?.limitations ?? entry.issues ?? [] })));
+    store.set("kingdomDiplomacyRows", (selectedKingdom?.relations?.value ?? []).map(entry => {
+      const forward = entry.relation?.sourceToTarget?.value ?? null;
+      const reverse = entry.relation?.targetToSource?.value ?? null;
+      const timer = key => [entry.outgoing[key], entry.incoming[key]].map(n => n ?? "?").join(" / ");
+      const statusKey = forward == null || reverse == null || (forward < 0) !== (reverse < 0) ? "unknown"
+        : forward < 0 ? "hostile" : entry.outgoing.truce > 0 && entry.incoming.truce > 0 ? "truce" : "unknown";
+      return {
+        id: entry.target.symbol ?? `faction:${entry.target.index}`, index: entry.target.index, symbol: entry.target.symbol,
+        name: displayEntityName(entry.displayName) ?? entry.target.symbol, forward, reverse,
+        forwardText: String(forward ?? "?"), reverseText: String(reverse ?? "?"),
+        symmetry: entry.relation?.symmetry ?? "Unavailable", status: relationshipViewStatus(entry.status),
+        timers: translate("war.timers", uiLocale, { truce: timer("truce"), cause: timer("provocation") }),
+        diplomaticState: translate("war." + statusKey, uiLocale), inspect: translate("war.title", uiLocale),
+        limitations: entry.relation?.limitations ?? entry.issues ?? [],
+      };
+    }));
   });
   updateKingdomNameControls();
 }

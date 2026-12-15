@@ -88,6 +88,10 @@ test("Kingdom management is read-only, resolver-backed, navigable and safe on in
     assert.match(await page.locator('.kingdom-view[data-show="kingdomTerritoriesActive"] .relationship-summary-heading').innerText(), /saved owner-link candidate/i);
     await kingdomView(page, "Diplomacy");
     assert.match(await page.locator(".kingdom-management").innerText(), /Raw Float32 values are unscaled/i);
+    await page.locator('[data-show="kingdomDiplomacyActive"] [data-on-click=inspectWar]').first().click();
+    assert.match(await page.locator("#war-dialog").innerText(), /Truce.*Provocation/s);
+    assert.match(await page.locator("#war-dialog").innerText(), /unchanged/);
+    await page.keyboard.press("Escape");
     await page.screenshot({ path: join(screenshotDir, "diplomacy.png") });
     await page.locator(".kingdom-management").evaluate((el) => el.closest("body").classList.add("dark"));
     await kingdomView(page, "All Kingdoms");
