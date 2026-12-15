@@ -173,10 +173,6 @@ function finishSteps(iterator) {
   return step.value;
 }
 
-function readCounted(...args) {
-  return finishSteps(countedSteps(...args));
-}
-
 function* countedSteps(fileName, text, header, parseRow) {
   const reader = new LineReader(fileName, text);
   if (header) reader.expected(header);
@@ -189,20 +185,14 @@ function* countedSteps(fileName, text, header, parseRow) {
   return entities;
 }
 
-function simplePair(fileName, text, header, second = "name") {
-  return readCounted(fileName, text, header, (reader, index) => {
-    const fields = reader.readFields(2);
-    return { index, id: fields[0], [second]: fields[1] };
-  });
-}
-
-function parseFactions(text) {
+function* parseFactions(text) {
   const fileName = "factions.txt", reader = new LineReader(fileName, text);
   reader.expected("factionsfile version 1");
   const count = reader.readCount(), factions = [];
   let row = count ? readNextNonemptyLine(reader) : null;
   if (count && !row) reader.fail("Missing first faction record");
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const tokens = tokenizeSourceLine(row.text, fileName, row.line);
     let headerStart = 0;
     if (index > 0) {
@@ -242,6 +232,7 @@ function parseFactions(text) {
     row = index + 1 < count ? readNextNonemptyLine(reader) : null;
     if (index + 1 < count && !row) reader.fail("Unexpected end of file before next faction");
   }
+  if (count) yield [fileName, count, count];
   if (count) {
     const ranksRow = readNextNonemptyLine(reader);
     if (!ranksRow) reader.fail("Missing trailing faction rank list");
@@ -259,11 +250,12 @@ function parseFactions(text) {
   return factions;
 }
 
-function parseMapIcons(text) {
+function* parseMapIcons(text) {
   const fileName = "map_icons.txt", reader = new LineReader(fileName, text);
   reader.expected("map_icons_file version 1");
   const count = reader.readCount(), icons = [];
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const header = readNextNonemptyLine(reader);
     if (!header) reader.fail("Unexpected end of file while reading map icon");
     const fields = tokenizeSourceLine(header.text, fileName, header.line);
@@ -285,15 +277,17 @@ function parseMapIcons(text) {
       source: { file: fileName, line: header.line, column: fields[0].column },
     });
   }
+  if (count) yield [fileName, count, count];
   for (let line; (line = reader.readLine({ optional: true })) !== null;) if (line.trim()) reader.fail("Unexpected trailing data after map icons");
   return icons;
 }
 
-function parsePartyTemplates(text) {
+function* parsePartyTemplates(text) {
   const fileName = "party_templates.txt", reader = new LineReader(fileName, text);
   reader.expected("partytemplatesfile version 1");
   const count = reader.readCount(), templates = [];
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const line = reader.line + 1;
     const fields = tokenizeSourceLine(reader.readLine(), fileName, line);
     if (fields.length < 8) reader.fail(`Truncated party-template row: got ${fields.length} fields`);
@@ -330,12 +324,13 @@ function parsePartyTemplates(text) {
       source: { file: fileName, line, column: fields[0].column },
     });
   }
+  if (count) yield [fileName, count, count];
   for (let line; (line = reader.readLine({ optional: true })) !== null;) if (line.trim()) reader.fail("Unexpected trailing data after party templates");
   return templates;
 }
 
 function parseQuests(text) {
-  return readCounted("quests.txt", text, "questsfile version 1", (reader, index) => {
+  return countedSteps("quests.txt", text, "questsfile version 1", (reader, index) => {
     const sourceLine = reader.line + 1;
     const fields = reader.readFields(4, { exact: true });
     const rawFieldTokenSpans = reader.lastFieldSpans;
@@ -347,7 +342,7 @@ function parseQuests(text) {
   });
 }
 
-function parseSkins(text) {
+function* parseSkins(text) {
   const fileName = "skins.txt", reader = new LineReader(fileName, text);
   reader.expected("skins_file version 1");
   const count = reader.readCount(), skins = [];
@@ -375,6 +370,7 @@ function parseSkins(text) {
     return { count: itemCount, values: row.tokens.slice(1).map(({ raw }) => raw), rowLine };
   };
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     while (reader.lines[reader.index]?.trim() === "") reader.readLine();
     const recordStartIndex = reader.index;
     const recordLines = [];
@@ -453,15 +449,17 @@ function parseSkins(text) {
       beardCountSource: { file: fileName, line: beardCountLine },
     });
   }
+  if (count) yield [fileName, count, count];
   for (let line; (line = reader.readLine({ optional: true })) !== null;) if (line.trim()) reader.fail("Unexpected trailing data after skins");
   return skins;
 }
 
-function parseParticleSystems(text) {
+function* parseParticleSystems(text) {
   const fileName = "particle_systems.txt", reader = new LineReader(fileName, text);
   reader.expected("particle_systemsfile version 1");
   const count = reader.readCount(), systems = [];
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const headerLine = reader.line + 1;
     const header = tokenizeSourceLine(reader.readLine(), fileName, headerLine);
     if (header.length !== 9) throw new ModuleFormatError(fileName, headerLine, `Expected 9 particle-system header fields, got ${header.length}`);
@@ -494,15 +492,17 @@ function parseParticleSystems(text) {
       emissionSource: { file: fileName, line: emissionLine }, angularSource: { file: fileName, line: angularLine },
     });
   }
+  if (count) yield [fileName, count, count];
   for (let line; (line = reader.readLine({ optional: true })) !== null;) if (line.trim()) reader.fail("Unexpected trailing data after particle systems");
   return systems;
 }
 
-function parseScenes(text) {
+function* parseScenes(text) {
   const fileName = "scenes.txt", reader = new LineReader(fileName, text);
   reader.expected("scenesfile version 1");
   const count = reader.readCount(), scenes = [];
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const headerLine = reader.line + 1;
     const header = tokenizeSourceLine(reader.readLine(), fileName, headerLine);
     if (header.length !== 11) throw new ModuleFormatError(fileName, headerLine, `Expected 11 scene header fields, got ${header.length}`);
@@ -540,6 +540,7 @@ function parseScenes(text) {
       outerTerrainSource: { file: fileName, line: terrainLine },
     });
   }
+  if (count) yield [fileName, count, count];
   for (let line; (line = reader.readLine({ optional: true })) !== null;) if (line.trim()) reader.fail("Unexpected trailing data after scenes");
   return scenes;
 }
@@ -588,13 +589,13 @@ const troopSteps = text => countedSteps("troops.txt", text, "troopsfile version 
 
 const parsers = {
   "factions.txt": parseFactions,
-  "info_pages.txt": (text) => readCounted("info_pages.txt", text, "infopagesfile version 1", (reader, index) => {
+  "info_pages.txt": (text) => countedSteps("info_pages.txt", text, "infopagesfile version 1", (reader, index) => {
     const sourceLine = reader.line + 1;
     const fields = reader.readFields(3, { exact: true });
     const rawFieldTokenSpans = reader.lastFieldSpans;
     return { index, id: fields[0], title: fields[1], text: fields[2], rawFields: fields, rawFieldTokenSpans, source: { file: "info_pages.txt", line: sourceLine } };
   }),
-  "item_kinds1.txt": (text) => readCounted("item_kinds1.txt", text, "itemsfile version 3", (r, i) => {
+  "item_kinds1.txt": (text) => countedSteps("item_kinds1.txt", text, "itemsfile version 3", (r, i) => {
     // In itemsfile v3, the complete static definition is on the first row;
     // faction stock and simple-trigger records follow on subsequent lines.
     const sourceLine = r.line + 1;
@@ -677,11 +678,12 @@ const parsers = {
     return item;
   }),
   "map_icons.txt": parseMapIcons,
-  "menus.txt": (text) => {
+  "menus.txt": function* (text) {
     const fileName = "menus.txt", reader = new LineReader(fileName, text);
     reader.expected("menusfile version 1");
     const count = reader.readCount(), menus = [];
     for (let index = 0; index < count; index += 1) {
+      if (index && index % 16 === 0) yield [fileName, index, count];
       const sourceLine = reader.line + 1;
       const headerText = reader.readLine();
       const header = tokenizeSourceLine(headerText, fileName, sourceLine);
@@ -723,9 +725,10 @@ const parsers = {
         itemSource: { file: fileName, line: itemSourceLine },
       });
     }
+    if (count) yield [fileName, count, count];
     return menus;
   },
-  "meshes.txt": (text) => readCounted("meshes.txt", text, null, (reader, index) => {
+  "meshes.txt": (text) => countedSteps("meshes.txt", text, null, (reader, index) => {
     const sourceLine = reader.line + 1;
     const fields = reader.readFields(12, { exact: true });
     const rawFieldTokenSpans = reader.lastFieldSpans;
@@ -739,7 +742,7 @@ const parsers = {
     return { index, id: fields[0], flags, mesh: fields[2], parameters, rawParameters, parameterTokenSpans: rawFieldTokenSpans.slice(3), rawFieldTokenSpans, source: { file: "meshes.txt", line: sourceLine } };
   }),
   "particle_systems.txt": parseParticleSystems,
-  "parties.txt": (text) => {
+  "parties.txt": function* (text) {
     const reader = new LineReader("parties.txt", text);
     reader.expected("partiesfile version 1");
     const counts = reader.readFields(2, { exact: true });
@@ -747,6 +750,7 @@ const parsers = {
     if (count < 0 || count > MAX_MODULE_ENTITIES) reader.fail(`Unreasonable entity count ${count}`);
     const entities = [];
     for (let i = 0; i < count; i += 1) {
+      if (i && i % 16 === 0) yield ["parties.txt", i, count];
       const recordLine = reader.line + 1;
       const fields = tokenizeSourceLine(reader.readLine(), "parties.txt", recordLine);
       if (fields.length < 22) reader.fail(`Truncated party record: expected at least 22 fields, got ${fields.length}`);
@@ -773,21 +777,23 @@ const parsers = {
         bearingSource: { file: "parties.txt", line: bearingLine, column: 1 },
       });
     }
+    if (count) yield ["parties.txt", count, count];
     return entities;
   },
   "party_templates.txt": parsePartyTemplates,
   "quests.txt": parseQuests,
   "scenes.txt": parseScenes,
-  "strings.txt": (text) => readCounted("strings.txt", text, "stringsfile version 1", (r, i) => {
+  "strings.txt": (text) => countedSteps("strings.txt", text, "stringsfile version 1", (r, i) => {
     const sourceLine = r.line + 1;
     const fields = r.readFields(2);
     const rawFieldTokenSpans = r.lastFieldSpans;
     return { index: i, id: fields[0], text: fields.slice(1).join(" "), rawFields: fields, rawFieldTokenSpans, source: { file: "strings.txt", line: sourceLine } };
   }),
-  "tableau_materials.txt": (text) => {
+  "tableau_materials.txt": function* (text) {
     const fileName = "tableau_materials.txt", reader = new LineReader(fileName, text);
     const count = reader.readCount(), records = [];
     for (let index = 0; index < count; index += 1) {
+      if (index && index % 16 === 0) yield [fileName, index, count];
       const sourceLine = reader.line + 1;
       const tokens = tokenizeSourceLine(reader.readLine(), fileName, sourceLine);
       if (tokens.length < 10) reader.fail("Truncated tableau material record");
@@ -799,10 +805,11 @@ const parsers = {
         operations: operations.operations, source: { file: fileName, line: sourceLine },
       });
     }
+    if (count) yield [fileName, count, count];
     return records;
   },
-  "troops.txt": text => finishSteps(troopSteps(text)),
-  "skills.txt": (text) => readCounted("skills.txt", text, null, (r, i) => {
+  "troops.txt": troopSteps,
+  "skills.txt": (text) => countedSteps("skills.txt", text, null, (r, i) => {
     const sourceLine = r.line + 1;
     const fields = r.readFields(5, { exact: true });
     const rawFieldTokenSpans = r.lastFieldSpans;
@@ -953,11 +960,12 @@ function packBlockCount(countSource) {
   return `${countSource.raw}@${countSource.tokenSpan.startColumn}:${countSource.tokenSpan.endColumn}`;
 }
 
-parsers["scripts.txt"] = (text) => {
+parsers["scripts.txt"] = function* (text) {
   const fileName = "scripts.txt", reader = new LineReader(fileName, text);
   reader.expected("scriptsfile version 1");
   const count = reader.readCount(), scripts = [];
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const headerLine = reader.line + 1;
     const headerTokens = tokenizeSourceLine(reader.readLine(), fileName, headerLine);
     if (headerTokens.length !== 2) reader.fail("Expected script ID and parameter marker");
@@ -969,45 +977,51 @@ parsers["scripts.txt"] = (text) => {
     if (parsed.next !== body.length) reader.fail("Unexpected tokens after script operations");
     scripts.push({ index, id: headerTokens[0].raw, parameter, rawHeaderTokenSpans: headerTokens.map(({ column, raw }) => ({ startColumn: column, endColumn: column + raw.length })), operationBlockCountSource: parsed.countSource, operations: parsed.operations, source: { file: fileName, line: headerLine, bodyLine } });
   }
+  if (count) yield [fileName, count, count];
   if (reader.readLine({ optional: true }) !== null) reader.fail("Unexpected trailing data after scripts");
   return scripts;
 };
 
-parsers["simple_triggers.txt"] = (text) => {
+parsers["simple_triggers.txt"] = function* (text) {
   const fileName = "simple_triggers.txt", reader = new LineReader(fileName, text);
   reader.expected("simple_triggers_file version 1");
   const count = reader.readCount(), triggers = [];
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const sourceLine = reader.line + 1;
     const row = parseNumericOperationLine(reader.readLine(), fileName, sourceLine, 1, 1);
     const interval = Number(row.prefix[0]);
     if (!Number.isFinite(interval)) reader.fail(`Invalid trigger interval '${row.prefix[0]}'`);
     triggers.push({ index, interval, rawInterval: row.prefix[0], intervalTokenSpan: row.prefixTokenSpans[0], operationBlockCountSource: row.blockCountSources[0], operations: row.blocks[0], source: { file: fileName, line: sourceLine } });
   }
+  if (count) yield [fileName, count, count];
   if (reader.readLine({ optional: true }) !== null) reader.fail("Unexpected trailing data after simple triggers");
   return triggers;
 };
 
-parsers["triggers.txt"] = (text) => {
+parsers["triggers.txt"] = function* (text) {
   const fileName = "triggers.txt", reader = new LineReader(fileName, text);
   reader.expected("triggersfile version 1");
   const count = reader.readCount(), triggers = [];
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const sourceLine = reader.line + 1;
     const row = parseNumericOperationLine(reader.readLine(), fileName, sourceLine, 3, 2);
     const timing = row.prefix.map(Number);
     if (timing.some((value) => !Number.isFinite(value))) reader.fail("Invalid trigger timing value");
     triggers.push({ index, checkInterval: timing[0], delay: timing[1], rearmInterval: timing[2], rawTiming: row.prefix, timingTokenSpans: row.prefixTokenSpans, operationBlockCountSources: row.blockCountSources, conditions: row.blocks[0], consequences: row.blocks[1], source: { file: fileName, line: sourceLine } });
   }
+  if (count) yield [fileName, count, count];
   if (reader.readLine({ optional: true }) !== null) reader.fail("Unexpected trailing data after triggers");
   return triggers;
 };
 
-parsers["conversation.txt"] = (text) => {
+parsers["conversation.txt"] = function* (text) {
   const fileName = "conversation.txt", reader = new LineReader(fileName, text);
   reader.expected("dialogsfile version 2");
   const count = reader.readCount(), dialogs = [];
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const sourceLine = reader.line + 1;
     const tokens = tokenizeSourceLine(reader.readLine(), fileName, sourceLine);
     if (tokens.length < 8) reader.fail("Truncated dialog record");
@@ -1036,6 +1050,7 @@ parsers["conversation.txt"] = (text) => {
       source: { file: fileName, line: sourceLine },
     });
   }
+  if (count) yield [fileName, count, count];
   for (let line; (line = reader.readLine({ optional: true })) !== null;) if (line.trim()) reader.fail("Unexpected trailing data after dialogs");
   return dialogs;
 };
@@ -1048,11 +1063,12 @@ function readNextNonemptyLine(reader) {
   }
 }
 
-parsers["presentations.txt"] = (text) => {
+parsers["presentations.txt"] = function* (text) {
   const fileName = "presentations.txt", reader = new LineReader(fileName, text);
   reader.expected("presentationsfile version 1");
   const count = reader.readCount(), presentations = [];
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const header = readNextNonemptyLine(reader);
     if (!header) reader.fail("Unexpected end of file while reading presentation");
     const fields = tokenizeSourceLine(header.text, fileName, header.line);
@@ -1072,15 +1088,17 @@ parsers["presentations.txt"] = (text) => {
     }
     presentations.push({ index, id: fields[0].raw, flags, mesh, rawFields: fields.map(({ raw }) => raw), rawFieldTokenSpans, triggers, source: { file: fileName, line: header.line } });
   }
+  if (count) yield [fileName, count, count];
   for (let line; (line = reader.readLine({ optional: true })) !== null;) if (line.trim()) reader.fail("Unexpected trailing data after presentations");
   return presentations;
 };
 
-parsers["scene_props.txt"] = (text) => {
+parsers["scene_props.txt"] = function* (text) {
   const fileName = "scene_props.txt", reader = new LineReader(fileName, text);
   reader.expected("scene_propsfile version 1");
   const count = reader.readCount(), sceneProps = [];
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const header = readNextNonemptyLine(reader);
     if (!header) reader.fail("Unexpected end of file while reading scene prop");
     const fields = tokenizeSourceLine(header.text, fileName, header.line);
@@ -1100,17 +1118,18 @@ parsers["scene_props.txt"] = (text) => {
     }
     sceneProps.push({ index, id: fields[0].raw, flags, hitPoints, mesh: fields[3].raw, body: fields[4].raw, rawFields: fields.map(({ raw }) => raw), rawFieldTokenSpans, triggers, source: { file: fileName, line: header.line } });
   }
+  if (count) yield [fileName, count, count];
   for (let line; (line = reader.readLine({ optional: true })) !== null;) if (line.trim()) reader.fail("Unexpected trailing data after scene props");
   return sceneProps;
 };
 
-parsers["music.txt"] = (text) => readCounted("music.txt", text, null, (reader, index) => {
+parsers["music.txt"] = (text) => countedSteps("music.txt", text, null, (reader, index) => {
   const sourceLine = reader.line + 1;
   const fields = reader.readFields(3, { exact: true });
   return { index, fields, rawFieldTokenSpans: reader.lastFieldSpans, source: { file: "music.txt", line: sourceLine } };
 });
 
-parsers["postfx.txt"] = (text) => readCounted("postfx.txt", text, "postfx_paramsfile version 1", (reader, index) => {
+parsers["postfx.txt"] = (text) => countedSteps("postfx.txt", text, "postfx_paramsfile version 1", (reader, index) => {
   const sourceLine = reader.line + 1;
   const fields = reader.readFields(15, { exact: true });
   const rawFieldTokenSpans = reader.lastFieldSpans;
@@ -1125,10 +1144,11 @@ parsers["postfx.txt"] = (text) => readCounted("postfx.txt", text, "postfx_params
   return { index, id: fields[0], flags, duration, parameters, rawParameters, parameterTokenSpans: rawFieldTokenSpans.slice(3), rawFields: fields, rawFieldTokenSpans, source: { file: "postfx.txt", line: sourceLine } };
 });
 
-parsers["actions.txt"] = (text) => {
+parsers["actions.txt"] = function* (text) {
   const fileName = "actions.txt", reader = new LineReader(fileName, text);
   const count = reader.readCount(), actions = [];
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const header = readNextNonemptyLine(reader);
     if (!header) reader.fail("Unexpected end of file while reading action set");
     const fields = tokenizeSourceLine(header.text, fileName, header.line);
@@ -1150,6 +1170,7 @@ parsers["actions.txt"] = (text) => {
     }
     actions.push({ index, id: fields[0].raw, flags: fields[1].raw, type: fields[2].raw, rawFields: fields.map(({ raw }) => raw), rawFieldTokenSpans, frames, source: { file: fileName, line: header.line } });
   }
+  if (count) yield [fileName, count, count];
   for (let line; (line = reader.readLine({ optional: true })) !== null;) if (line.trim()) reader.fail("Unexpected trailing data after actions");
   return actions;
 };
@@ -1163,7 +1184,7 @@ parsers["dialog_states.txt"] = (text) => splitTextLines(text).map((id, index) =>
     source: { file: "dialog_states.txt", line: index + 1 },
   };
 });
-parsers["quick_strings.txt"] = (text) => readCounted("quick_strings.txt", text, null, (reader, index) => {
+parsers["quick_strings.txt"] = (text) => countedSteps("quick_strings.txt", text, null, (reader, index) => {
   const sourceLine = reader.line + 1;
   const fields = reader.readFields(2, { exact: true });
   const rawFieldTokenSpans = reader.lastFieldSpans;
@@ -1199,11 +1220,12 @@ parsers["tag_uses.txt"] = (text) => splitTextLines(text).map((raw, index) => {
   return { index, raw, entries, source: { file: "tag_uses.txt", line } };
 });
 
-parsers["mission_templates.txt"] = (text) => {
+parsers["mission_templates.txt"] = function* (text) {
   const fileName = "mission_templates.txt", reader = new LineReader(fileName, text);
   reader.expected("missionsfile version 1");
   const count = reader.readCount(), missions = [];
   for (let index = 0; index < count; index += 1) {
+    if (index && index % 16 === 0) yield [fileName, index, count];
     const header = readNextNonemptyLine(reader);
     if (!header) reader.fail("Unexpected end of file while reading mission template");
     const headerTokens = tokenizeSourceLine(header.text, fileName, header.line);
@@ -1259,22 +1281,35 @@ parsers["mission_templates.txt"] = (text) => {
     }
     missions.push({ index, id: headerTokens[0].raw, displayId: headerTokens[1].raw, flags, type, rawFields: headerTokens.map(({ raw }) => raw), rawFieldTokenSpans, description, descriptionLineSpan: { startColumn: 1, endColumn: description.length + 1 }, entryGroupCountSource, triggerCountSource, entryGroups, triggers, source: { file: fileName, line: header.line, descriptionLine } });
   }
+  if (count) yield [fileName, count, count];
   for (let line; (line = reader.readLine({ optional: true })) !== null;) if (line.trim()) reader.fail("Unexpected trailing data after mission templates");
   return missions;
 };
 
-parsers.variables = (text) => splitTextLines(text).map((id, index) => ({
-  index, id,
-  idTokenSpan: id ? { startColumn: 1, endColumn: id.length + 1 } : null,
-  source: { file: "variables.txt", line: index + 1 },
-}));
+function* variableSteps(text) {
+  const lines = splitTextLines(text), rows = [];
+  for (const [index, id] of lines.entries()) {
+    rows.push({
+      index, id,
+      idTokenSpan: id ? { startColumn: 1, endColumn: id.length + 1 } : null,
+      source: { file: "variables.txt", line: index + 1 },
+    });
+    if ((index + 1) % 16 === 0 || index + 1 === lines.length) yield ["variables.txt", index + 1, lines.length];
+  }
+  return rows;
+}
 
 export function parseModuleFile(fileName, text) {
+  return finishSteps(moduleFileSteps(fileName, text));
+}
+
+function* moduleFileSteps(fileName, text) {
   if (fileName === "module.ini") return parseModuleIni(text);
-  if (fileName === "variables.txt") return parsers.variables(text);
+  if (fileName === "variables.txt") return yield* variableSteps(text);
   const parser = parsers[fileName];
   if (!parser) throw new Error(`Unsupported module file: ${fileName}`);
-  return parser(text);
+  const records = parser(text);
+  return typeof records.next === "function" ? yield* records : records;
 }
 
 function moduleTableDiagnostic(fileName, text, records, status = "parsed") {
@@ -1363,9 +1398,7 @@ function* moduleSteps(files, { metadataText = null } = {}) {
   const tableDiagnostics = Object.create(null);
   for (const fileName of REQUIRED_MODULE_FILES) {
     yield [fileName];
-    module[fileName] = fileName === "troops.txt"
-      ? yield* troopSteps(normalized.get(fileName))
-      : parseModuleFile(fileName, normalized.get(fileName));
+    module[fileName] = yield* moduleFileSteps(fileName, normalized.get(fileName));
   }
   const optionalModuleFiles = Object.create(null);
   for (const fileName of SUPPORTED_OPTIONAL_MODULE_FILES) {
@@ -1375,7 +1408,7 @@ function* moduleSteps(files, { metadataText = null } = {}) {
     }
     else {
       yield [fileName];
-      const records = parseModuleFile(fileName, normalized.get(fileName));
+      const records = yield* moduleFileSteps(fileName, normalized.get(fileName));
       module[fileName] = records;
       optionalModuleFiles[fileName] = { status: "parsed", records };
       tableDiagnostics[fileName] = moduleTableDiagnostic(fileName, normalized.get(fileName), records);

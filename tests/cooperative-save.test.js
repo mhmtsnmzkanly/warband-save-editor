@@ -56,19 +56,30 @@ test("worker cache shares table data while keeping session metadata separate and
   assert.equal(cache.byteLength, bytes);
 });
 
-test("module parser resumes the exact troop row and can stop before analysis", async () => {
+test("module parser resumes required and optional tables and can stop between batches", async () => {
   const { parseModuleCooperatively } = await import("../src/js/module.js");
   const files = new Map();
   for (const name of REQUIRED_MODULE_FILES) files.set(name, decodeModuleText(name, await readFile("tests/fixtures/native_sav_and_module/" + name)));
-  let last = 0;
+  files.set("scripts.txt","scriptsfile version 1\n33\n" + Array.from({length:33},(_,i) => `example_${i} -1\n0\n`).join(""));
+  const last = new Map();
   const parsed = await parseModuleCooperatively(files, async (phase, file, done, total) => {
     assert.equal(phase,"module");
-    if (file === "troops.txt" && done) {
-      assert.ok(done > last && done <= total);
-      last = done;
-    }
+    if (done === undefined) return;
+    const previous = last.get(file) ?? 0;
+    assert.ok(done > previous && done <= total && done - previous <= 16, file);
+    last.set(file,done);
   });
-  assert.equal(last, parsed.module.entities.troops.length);
+  for (const name of files.keys()) {
+    if (name === "module.ini") continue;
+    const count = parsed.module[name].length;
+    if (count) assert.equal(last.get(name), count, name);
+  }
+  assert.equal(last.get("scripts.txt"),33);
+  assert.equal(last.get("item_kinds1.txt"),620);
+  assert.equal(parsed.module["scripts.txt"][32].id,"example_32");
+  await assert.rejects(parseModuleCooperatively(files, (_,file,done) => {
+    if (file === "item_kinds1.txt" && done === 16) throw Error("cancel items");
+  }), /cancel items/);
   assert.equal(parsed.module.entities.troops[36].id,"trp_swadian_militia");
   await assert.rejects(parseModuleCooperatively(files, (_,file,done) => {
     if (file === "troops.txt" && done === 16) throw Error("cancel");
