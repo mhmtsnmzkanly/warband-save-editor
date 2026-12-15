@@ -101,7 +101,10 @@ self.addEventListener("message", async ({ data }) => {
     if (type === "export") {
       const parsed = { game: await readSaveSections(new Uint8Array(buffer), module, checkpoint) };
       const session = new EditorSession({ game: parsed.game, schema: savedGameSchema, schemas: allRecordSchemas, module, initialValidation: data.initialValidation });
-      for (const edit of data.edits) session.apply(edit.path, edit.value);
+      for (const edit of data.edits) {
+        if (edit.kind === "roster") session.applyPlayerRoster(...edit.value);
+        else session.apply(edit.path, edit.value);
+      }
       const errors = session.validateChanges({ fresh: true });
       if (errors.length) throw new Error(errors.map(({ path, message }) => `${path}: ${message}`).join("; "));
       const output = await writeSaveSections(session.game, module, checkpoint);

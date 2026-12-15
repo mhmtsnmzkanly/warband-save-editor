@@ -102,3 +102,41 @@ test("Native roster branches, capacity, healthy transfers and protected rows", (
   added.supplements[0].experience.value = 1;
   assert.throws(() => change(3, 37, 36), /experience/);
 });
+
+test("roster pairs survive undo, redo, replay and byte-level reset", () => {
+  const env = setup();
+  const { editor, game, evaluation } = env;
+  const change = (amount, target, source) => {
+    const result = planRoster(game, module, evaluation, { amount, target, source });
+    editor.applyPlayerRoster(result.stacks, result.supplements);
+  };
+  change(10, 36);
+  change(2, 40);
+  change(4, 40, 36);
+  const output = serializeSavedGame(game, module);
+  const check = verifySaveRoundTrip(output, module);
+  assert.equal(check.equal, true);
+  assert.deepEqual(check.parsed.game.parties.items[0].stacks.map(s => s.num_troops), [1,6,6]);
+  assert.equal(check.parsed.game.player_party_troop_stacks.length, 2);
+  editor.undo();
+  assert.equal(game.parties.items[0].stacks[1].num_troops, 10);
+  editor.redo();
+  assert.deepEqual(serializeSavedGame(game, module), output);
+  const replay = setup();
+  assert.equal(editor.pendingEdits.length, 1);
+  replay.editor.applyPlayerRoster(...editor.pendingEdits[0].value);
+  assert.deepEqual(serializeSavedGame(replay.game, module), output);
+  assert.throws(() => editor.applyPlayerRoster(game.parties.items[0].stacks, []));
+  assert.deepEqual(serializeSavedGame(game, module), output);
+  const next = setup(check.parsed.game);
+  next.editor.apply(["parties","items",0,"stacks",1,"num_troops"], 5);
+  const full = planRoster(next.game, module, next.evaluation, { amount: 5, source: 36, target: 40 });
+  next.editor.applyPlayerRoster(full.stacks, full.supplements);
+  assert.equal(next.editor.pendingEdits.length, 1);
+  next.editor.undo();
+  assert.equal(next.editor.isDirty, true);
+  next.editor.undo();
+  assert.equal(next.editor.isDirty, false);
+  editor.resetSession();
+  assert.deepEqual(serializeSavedGame(game, module), bytes);
+});

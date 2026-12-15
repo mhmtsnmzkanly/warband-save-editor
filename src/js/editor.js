@@ -1,6 +1,7 @@
 import { getWmmxSlotInfo, validateGameModel, validatePrimitiveEdit, validateWmmxSlotEdit, validateWmmxSlotValue } from "./validation.js";
 import { validateSchemaValue } from "./schema.js";
 
+const rosterKeys = ["parties.items.0.stacks", "player_party_troop_stacks"];
 function clone(value) {
   if (value instanceof Uint8Array) return value.slice();
   if (Array.isArray(value)) return value.map(clone);
@@ -142,15 +143,22 @@ export class EditorSession {
   get revision() { return this.#revision; }
   get sessionId() { return this.#sessionId; }
   get isDirty() { return this.dirtyPaths.length > 0; }
-  get dirtyPaths() { return [...this.#baseline].filter(([key, baseline]) => !this.#same(baseline, getPath(this.#game, key.split(".")))).map(([key]) => key); }
+  get dirtyPaths() { return [...this.#baseline].filter(([key, baseline]) =>
+    !rosterKeys.some(parent => this.#baseline.has(parent) && key.startsWith(parent + ".")) &&
+    !this.#same(baseline, getPath(this.#game, key.split(".")))).map(([key]) => key); }
   get pendingEdits() {
-    return this.dirtyPaths.map((key) => {
+    const dirty = this.dirtyPaths;
+    const edits = dirty.filter(key => !rosterKeys.includes(key)).map((key) => {
       const path = key.split(".");
       const value = getPath(this.#game, path);
       const type = resolveSchema(this.#schema, path, this.#schemas);
       const input = type?.kind === "value" && value && typeof value === "object" && Object.hasOwn(value, "value") ? value.value : value;
       return { path, value: clone(input) };
     });
+    if (dirty.some(key => rosterKeys.includes(key))) {
+      edits.push({ kind: "roster", value: rosterKeys.map(key => clone(this.get(key.split(".")))) });
+    }
+    return edits;
   }
   get game() { return this.#game; }
   get(path) { return getPath(this.#game, Array.isArray(path) ? path.map(String) : String(path).split(".")); }
@@ -270,6 +278,19 @@ export class EditorSession {
     return this.#commitAtomicCommands(commands, label, { notify: "collect" });
   }
 
+  applyPlayerRoster(stacks, supplements) {
+    if (this.#skipSemanticValidation || !this.#game.parties.items[0]?.present) throw Error("Player roster requires module data");
+    const root = { parties: { items: [{ present: true, stacks }] } };
+    const commands = [stacks, supplements].map((after, index) => {
+      const path = rosterKeys[index].split(".");
+      validateSchemaValue(this.schemaAt(path), after, {
+        module: this.#module, schemas: this.#schemas, recordStack: [root],
+      });
+      return { path, before: clone(this.get(path)), after: clone(after) };
+    });
+    return this.#commitAtomicCommands(commands, "Player roster", { notify: "collect" });
+  }
+
   #commitAtomicCommands(commands, label, { notify }) {
     const baselineBefore = new Map(this.#baseline);
     const validationBefore = this.#validationCache;
@@ -280,7 +301,16 @@ export class EditorSession {
       for (const command of commands) { setPath(this.#game, command.path, clone(command.after)); applied.push(command); }
       for (const command of commands) {
         const key = command.path.join(".");
-        if (!this.#baseline.has(key)) this.#baseline.set(key, clone(command.before));
+        if (!this.#baseline.has(key)) {
+          const original = clone(command.before);
+          // A scalar edit can precede a structural edit that shifts its row.
+          if (rosterKeys.includes(key)) {
+            for (const [child, value] of this.#baseline) {
+              if (child.startsWith(key + ".")) setPath(original, child.slice(key.length + 1).split("."), clone(value));
+            }
+          }
+          this.#baseline.set(key, original);
+        }
         this.#refreshValidationPath(command.path);
       }
       this.#undo.push(batch); this.#redo.length = 0; this.#revision += 1;
@@ -329,6 +359,7 @@ export class EditorSession {
   resetField(path) {
     const normalizedPath = Array.isArray(path) ? path.map(String) : String(path).split(".");
     const key = normalizedPath.join(".");
+    if (rosterKeys.some(parent => this.#baseline.has(parent) && (key === parent || key.startsWith(parent + ".")))) return false;
     if (!this.#baseline.has(key)) return false;
     const baseline = clone(this.#baseline.get(key));
     const command = { path: normalizedPath, before: clone(getPath(this.#game, normalizedPath)), after: baseline, label: `Reset ${key}` };
@@ -356,6 +387,7 @@ export class EditorSession {
     if (this.#skipSemanticValidation) return;
     if (this.#validationCache === null) return;
     const key = path.join(".");
+    if (rosterKeys.includes(key)) { this.#validationCache = null; return; }
     let issue = null;
     const type = resolveSchema(this.#schema, path, this.#schemas);
     if (type?.kind === "optionalRecord") {
