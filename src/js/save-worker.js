@@ -1,6 +1,6 @@
 import { estimateModuleBytes } from "./module-analysis-cache.js";
-import { createCheckpoint, readSaveSections, writeSaveSections, verifySaveSections } from "./cooperative-save.js";
-import { MAX_SAVE_FILE_BYTES, parseSavedGame, parseSavedGameWithoutModule, serializeSavedGame, verifySaveRoundTrip } from "./save.js";
+import { createCheckpoint, readRawSections, readSaveSections, writeSaveSections, verifySaveSections } from "./cooperative-save.js";
+import { MAX_SAVE_FILE_BYTES, parseSavedGame } from "./save.js";
 import { validateGameCooperatively } from "./validation.js";
 import { parseWmmx } from "./wmmx.js";
 import { createModuleDictionary } from "./module-dictionary.js";
@@ -35,7 +35,7 @@ self.addEventListener("message", async ({ data }) => {
       return;
     }
     if (type === "open-raw") {
-      const parsed = parseSavedGameWithoutModule(new Uint8Array(buffer));
+      const parsed = await readRawSections(new Uint8Array(buffer), checkpoint);
       if (parsed.status !== "parsed-raw") {
         self.postMessage({ id, ok: true, rawOpaque: true, reason: parsed.reason, candidatesTried: parsed.candidatesTried, buffer }, [buffer]);
         return;
@@ -57,19 +57,19 @@ self.addEventListener("message", async ({ data }) => {
       // The UI only enables raw export for a source already accepted by the
       // unique-layout parser. Revalidate that exact interpretation here rather
       // than repeating its full candidate search before applying edits.
-      const sourceCheck = verifySaveRoundTrip(bytes, module, options);
+      const sourceCheck = await verifySaveSections(bytes, module, checkpoint, options);
       if (!sourceCheck.equal) throw new Error("The save no longer round-trips under its previously verified raw layout; export is blocked.");
       const parsed = { ...expected, game: sourceCheck.parsed.game };
       const session = new EditorSession({ game: parsed.game, schema: savedGameSchema, schemas: allRecordSchemas, module,
         skipSemanticValidation: true, schemaContext: { playerStackCount: parsed.playerStackCount, inferredFactionCount: parsed.inferredFactionCount } });
       for (const edit of data.edits) session.apply(edit.path, edit.value);
-      const output = serializeSavedGame(session.game, module, { playerStackCount: parsed.playerStackCount, inferredFactionCount: parsed.inferredFactionCount });
+      const output = await writeSaveSections(session.game, module, checkpoint, options);
       if (output.byteLength > MAX_SAVE_FILE_BYTES) throw new RangeError(`Edited save exceeds the ${MAX_SAVE_FILE_BYTES / 1024 / 1024} MiB browser memory limit.`);
-      const check = parseSavedGameWithoutModule(output);
+      const check = await readRawSections(output, checkpoint);
       if (check.status !== "parsed-raw" || check.troopInventorySetting !== parsed.troopInventorySetting || check.playerStackCount !== parsed.playerStackCount || check.inferredFactionCount !== parsed.inferredFactionCount) {
         throw new Error("Raw export did not retain one unique byte-exact module-independent interpretation.");
       }
-      // parseSavedGameWithoutModule validates byte-exact serialization for every
+      // readRawSections validates byte-exact serialization for every
       // candidate layout and accepts only one interpretation, so a second
       // single-layout round-trip would repeat work already done above.
       self.postMessage({ id, ok: true, buffer, output: output.buffer }, [buffer, output.buffer]);
