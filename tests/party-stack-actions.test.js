@@ -140,3 +140,35 @@ test("roster pairs survive undo, redo, replay and byte-level reset", () => {
   editor.resetSession();
   assert.deepEqual(serializeSavedGame(game, module), bytes);
 });
+
+test("partial and full promotions preserve a companion and a wounded prisoner of the target type", () => {
+  const game = structuredClone(original);
+  const hero = module.entities.troops.find(t => t.id === "trp_npc1").index;
+  const companion = { troop_id: hero, num_troops: 1, num_wounded_troops: 0, flags: 0 };
+  const prisoner = { troop_id: 40, num_troops: 3, num_wounded_troops: 1, flags: 1 };
+  game.parties.items[0].stacks.push(companion, prisoner);
+  const aux = { experience: { value: 0, bits: 0 }, num_upgradeable: 0, troop_dnas: Array(32).fill(27) };
+  game.player_party_troop_stacks.push(aux);
+  const before = serializeSavedGame(game, module);
+  const { evaluation, editor } = setup(game);
+  const change = (amount, target, source) => {
+    const result = planRoster(game, module, evaluation, { amount, target, source });
+    editor.applyPlayerRoster(result.stacks, result.supplements);
+  };
+  assert.throws(() => change(1, hero), /target/);
+  change(10, 36);
+  change(4, 40, 36);
+  assert.deepEqual(game.parties.items[0].stacks.map(s => s.num_troops), [1,1,6,4,3]);
+  assert.deepEqual(game.player_party_troop_stacks.at(-1), aux);
+  change(6, 40, 36);
+  const check = verifySaveRoundTrip(serializeSavedGame(game, module), module);
+  assert.ok(check.equal);
+  const saved = check.parsed.game;
+  const rows = saved.parties.items[0].stacks;
+  assert.deepEqual(rows.map(s => s.num_troops), [1,1,10,3]);
+  assert.deepEqual(rows[1], companion);
+  assert.deepEqual(rows.at(-1), prisoner);
+  assert.deepEqual(saved.player_party_troop_stacks.at(-1), aux);
+  editor.resetSession();
+  assert.deepEqual(serializeSavedGame(game, module), before);
+});
