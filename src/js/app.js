@@ -332,6 +332,7 @@ mount({
     playerInventory() { activatePlayerSection("inventory"); },
     playerRelationships() { activatePlayerSection("relationships"); },
     addSoldiers() { editRoster(false); },
+    browseSoldiers() { editRoster(false, true); },
     promoteSoldiers() { editRoster(true); },
     playerArmy() { activatePlayerSection("army"); },
     playerEnterprises() { activatePlayerSection("enterprises"); },
@@ -2685,10 +2686,10 @@ function inventoryActionRows(plan) {
     return { path, label: field === "item_kind_id" ? "Item" : field === "_1" ? "Raw field" : field === "hit_points" ? "Raw hit points" : "Modifier", before: value(change.before), after: value(change.value) };
   });
 }
-function editRoster(promote) {
+function editRoster(promote, browse = false) {
   const editor = editorSession, module = activeModule;
   openRosterDialog({
-    editor, module, evaluation: activeProfileEvaluation, promote,
+    editor, module, evaluation: activeProfileEvaluation, promote, browse,
     current: () => editor === editorSession && module === activeModule,
     t: key => translate("roster." + key, uiLocale),
     applied() {

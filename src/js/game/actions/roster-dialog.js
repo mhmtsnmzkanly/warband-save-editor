@@ -1,6 +1,6 @@
 import { planRoster, soldierCatalog } from "./roster.js";
 
-export function openRosterDialog({ editor, module, evaluation, promote, t, current, applied }) {
+export function openRosterDialog({ editor, module, evaluation, promote, browse, t, current, applied }) {
   if (!editor || !module) return;
   const dialog = document.querySelector("#roster-dialog");
   const form = dialog.querySelector("form");
@@ -9,10 +9,13 @@ export function openRosterDialog({ editor, module, evaluation, promote, t, curre
   const output = form.querySelector("output");
   const revision = editor.revision;
   const catalog = soldierCatalog(module);
-  const members = editor.game.parties.items[0].stacks.filter(s => !s.flags);
+  const members = (editor.game.parties.items[0]?.stacks ?? []).filter(s => !s.flags);
   const candidates = catalog.filter(t => t.upgrades.length && members.some(s => s.troop_id === t.index));
   form.reset();
-  form.querySelector("h2").textContent = t(promote ? "promote" : "add");
+  submit.hidden = browse;
+  amount.parentElement.hidden = browse;
+  form.querySelector(".muted").hidden = browse;
+  form.querySelector("h2").textContent = t(browse ? "browse" : promote ? "promote" : "add");
   source.parentElement.hidden = !promote;
   source.replaceChildren(...candidates.map(row => new Option(row.name, row.index)));
   function preview() {
@@ -21,6 +24,7 @@ export function openRosterDialog({ editor, module, evaluation, promote, t, curre
       if (!current() || editor.revision !== revision) throw Error("stale");
       if (promote && !source.value) throw Error("source");
       if (!target.value) throw Error("empty");
+      if (browse) throw Error("profile");
       const n = Number(amount.value);
       const result = planRoster(editor.game, module, evaluation, {
         amount: n, source: promote ? Number(source.value) : null, target: Number(target.value),
@@ -32,16 +36,27 @@ export function openRosterDialog({ editor, module, evaluation, promote, t, curre
       return result;
     } catch (error) { output.textContent = t(error.message); }
   }
-  let choices;
+  const previous = form.querySelector("[data-prev]");
+  const next = form.querySelector("[data-next]");
+  const pageSize = 80;
+  let choices, matches, offset;
+  function render() {
+    target.replaceChildren(...matches.slice(offset, offset + pageSize).map(row => new Option(row.name + " · " + row.id, row.index)));
+    target.selectedIndex = matches.length ? 0 : -1;
+    previous.disabled = offset === 0;
+    next.disabled = offset + pageSize >= matches.length;
+    form.querySelector("small").textContent = `${matches.length ? offset + 1 : 0}–${offset + target.options.length} / ${matches.length}`;
+    preview();
+  }
+  previous.onclick = () => { offset -= pageSize; render(); };
+  next.onclick = () => { offset += pageSize; render(); };
   function filter() {
     const query = search.value.trim().toLowerCase();
-    const matches = choices.filter(row => (!faction.value || String(row.faction) === faction.value)
+    matches = choices.filter(row => (!faction.value || String(row.faction) === faction.value)
       && (!level.value || String(row.level) === level.value)
       && (row.name + " " + row.id).toLowerCase().includes(query));
-    target.replaceChildren(...matches.slice(0, 100).map(row => new Option(row.name + " · " + row.id, row.index)));
-    target.selectedIndex = matches.length ? 0 : -1;
-    form.querySelector("small").textContent = matches.length > 100 ? t("more") : "";
-    preview();
+    offset = 0;
+    render();
   }
   function branches() {
     const upgrades = candidates.find(row => row.index === Number(source.value))?.upgrades;
@@ -67,6 +82,7 @@ export function openRosterDialog({ editor, module, evaluation, promote, t, curre
   };
   dialog.onclose = () => {
     source.onchange = search.oninput = faction.onchange = level.onchange = target.onchange = amount.oninput = form.onsubmit = null;
+    previous.onclick = next.onclick = null;
     dialog.onclose = null;
   };
   branches();

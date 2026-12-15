@@ -90,7 +90,7 @@ Use the first 30 bag slots with verified Native player mappings. For the matchin
 
 ## Direct roster edits
 
-In **Army & Companions**, choose **Add soldiers**. Search by name or symbol and filter by faction or starting level. Select Swadian Militia and enter 10. Review the party total and apply. In **Promote**, choose that group and move 4 to Swadian Skirmisher. Expect 6 militia and 4 additional skirmishers. Undo or redo each operation separately. Export a copy.
+In **Army & Companions**, choose **Add soldiers**. Search by name or symbol and filter by faction or starting level. Use Previous and Next to see the full result set. Where the player party cannot be verified, Browse soldiers opens a read-only catalog. Select Swadian Militia and enter 10. Review the party total and apply. In **Promote**, choose that group and move 4 to Swadian Skirmisher. Expect 6 militia and 4 additional skirmishers. Undo or redo each operation separately. Export a copy.
 
 Only matching Native data supports these edits. The editor checks the party size limit for additions and moves healthy members only. Both affected groups must have zero XP and zero ready upgrades. The editor does not charge fees. New groups start with zero appearance seeds. Protected and prisoner rows are left alone. Use the game for normal paid promotions. Keep the original until you have checked faces, party size, XP, combat and a subsequent save in game.
 

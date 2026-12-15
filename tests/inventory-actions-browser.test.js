@@ -143,6 +143,13 @@ test("Inventory UI searches catalog, previews and applies transfers, supports Un
     const pending = mismatch.waitForEvent("download", { timeout: 45000 });
     await mismatch.locator("#export-save").click();
     const copy = new Uint8Array(await readFile(await (await pending).path()));
+    await mismatch.locator("[data-on-click=playerArmy]").click();
+    await mismatch.locator("[data-on-click=browseSoldiers]").click();
+    const soldiers = mismatch.locator("#roster-dialog");
+    await soldiers.locator("[data-next]").click();
+    assert.match(await soldiers.locator("small").innerText(), /^81–/);
+    assert.ok(await soldiers.locator("[type=submit]").isDisabled());
+    await soldiers.locator("[data-close]").click();
     await mismatch.close();
     const files = new Map();
     for (const name of REQUIRED_MODULE_FILES) files.set(name, decodeModuleText(name, await readFile(join(bigDiffDir,name))));
@@ -209,7 +216,10 @@ test("Army dialog adds ten militia and promotes four to the selected branch offl
     await page.locator("[data-on-click=playerArmy]").click();
     await page.locator("[data-on-click=addSoldiers]").click();
     const dialog = page.locator("#roster-dialog");
+    await dialog.locator("[data-next]").click();
+    assert.match(await dialog.locator("small").innerText(), /^81–/);
     await dialog.locator("[name=search]").fill("swadian_militia");
+    assert.ok(await dialog.locator("[data-prev]").isDisabled());
     await dialog.locator("[name=level]").selectOption("9");
     await dialog.locator("[name=faction]").selectOption("15");
     await dialog.locator("[name=amount]").fill("10");

@@ -105,7 +105,7 @@ Test names below omit the tests/ prefix and .test.js suffix. A listed suite iden
 | Module library | IndexedDB module metadata and verified files | Store, select, rebind, detach and remove after reviewing linked saves | library |
 | Player character and development | Player troop, profile | Preview and edit supported fields after identity checks | player-ui, game-actions |
 | Inventory and equipment | Troop slots, module catalog | Search full module catalog, add separate copies in eligible Native slots or plain merchandise backed by Diplomacy 4.litdum 1.7 saved examples, replace compatible items | inventory-actions-browser, item-catalog |
-| Army and wounds | Party stacks and supplemental records | Existing counts and wounds, Native additions and direct promotions | party-management-ui, party-stack-actions, inventory-actions-browser |
+| Army and wounds | Party stacks and supplemental records | Paged module catalog, existing counts and wounds, Native additions and direct promotions | party-management-ui, party-stack-actions, inventory-actions-browser |
 | Characters and skills | Troops, character resolver | Filter, inspect and edit supported values | character-management-ui |
 | Relationships | Troop, faction and settlement mappings | Preview individual and bulk changes on verified paths | relationship-ui, bulk-relationships-browser, faction-settlement-browser |
 | Kingdoms, nobles and diplomacy | Political membership, directional relations and truce days | Inspect, edit supported direct fields, war transition unverified | kingdom-management-ui, nobility-kingdom-browser |
