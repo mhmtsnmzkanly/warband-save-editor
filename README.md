@@ -103,3 +103,9 @@ Registered categories appear in data navigation and resolve through the game sch
 ## Licenses
 
 Upstream projects and license links: [WarBender repository](https://github.com/int19h/WarBender) · [WarBender license](https://github.com/int19h/WarBender/blob/master/LICENSE) · [Lime CSR JS repository](https://github.com/mhmtsnmzkanly/lime-csr-js) · [Lime CSR JS license](https://github.com/mhmtsnmzkanly/lime-csr-js/blob/main/LICENCE.md). This repository does not declare a separate project-wide license for its new code.
+
+## GitHub Pages
+
+Every main push builds the standalone app and runs serial editor, Native and profile checks.
+To publish, select GitHub Actions under Settings → Pages and set the repository Actions variable
+`PAGES_ENABLED` to `true`. Offline use requires only `dist/index.html`.
