@@ -6,7 +6,7 @@ import { parseWmmx } from "./wmmx.js";
 import { createModuleDictionary } from "./module-dictionary.js";
 import { EditorSession } from "./editor.js";
 import { allRecordSchemas, savedGameSchema } from "./records.js";
-import { parseModule } from "./module.js";
+import { parseModuleCooperatively } from "./module.js";
 import { fingerprintModuleFiles } from "./module-fingerprint.js";
 import { compareSaveModels, encodeValue } from "./save-comparison.js";
 import { gameProfileRegistry } from "./game/profiles/index.js";
@@ -21,7 +21,7 @@ self.addEventListener("message", async ({ data }) => {
     }
     if (type === "parse-module") {
       const files = data.files;
-      const parsed = parseModule(new Map(Object.entries(files ?? {})));
+      const parsed = await parseModuleCooperatively(new Map(Object.entries(files ?? {})), checkpoint);
       if (!parsed.ok) throw new Error(`Module folder is missing: ${parsed.missing.join(", ")}`);
       const fingerprint = fingerprintModuleFiles(files);
       const module = parsed.module;

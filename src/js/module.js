@@ -167,12 +167,25 @@ function sourceTokenSpans(text, fields = String(text).split(" ").filter(Boolean)
   });
 }
 
-function readCounted(fileName, text, header, parseRow) {
+function finishSteps(iterator) {
+  let step;
+  do { step = iterator.next(); } while (!step.done);
+  return step.value;
+}
+
+function readCounted(...args) {
+  return finishSteps(countedSteps(...args));
+}
+
+function* countedSteps(fileName, text, header, parseRow) {
   const reader = new LineReader(fileName, text);
   if (header) reader.expected(header);
   const count = reader.readCount();
   const entities = [];
-  for (let index = 0; index < count; index += 1) entities.push(parseRow(reader, index));
+  for (let index = 0; index < count; index += 1) {
+    entities.push(parseRow(reader, index));
+    if ((index + 1) % 16 === 0 || index + 1 === count) yield [fileName, index + 1, count];
+  }
   return entities;
 }
 
@@ -546,6 +559,33 @@ export function parseModuleIni(text) {
   return settings;
 }
 
+const troopSteps = text => countedSteps("troops.txt", text, "troopsfile version 2", (r, i) => {
+    if (i !== 0) r.expected("");
+    const headerLine = r.line + 1;
+    const f = r.readFields(5);
+    const rawHeaderTokenSpans = r.lastFieldSpans;
+    const flags = r.integer(f[4]);
+    const payloadRows = [];
+    const sourceLines = [headerLine];
+    for (let row = 0; row < 5; row += 1) {
+      sourceLines.push(r.line + 1);
+      const payloadRow = r.readLine();
+      payloadRows.push(payloadRow);
+    }
+    const payloadTokenSpans = payloadRows.map((row) => [...row.matchAll(/\S+/g)].map(({ index: column, 0: raw }) => ({ startColumn: column + 1, endColumn: column + raw.length + 1 })));
+    const payloadTokenColumns = payloadTokenSpans.map((spans) => spans.map(({ startColumn }) => startColumn));
+    // process_troops.py writes tuple field troop[6] (the source faction) as
+    // token 7 in the first line. Older/partial compiled tables can omit it;
+    // keep that absence explicit instead of inventing a faction.
+    const staticFactionIndex = f.length > 7 ? r.integer(f[7]) : null;
+    return {
+      index: i, id: f[0], name: f[1], namePlural: f[2], flags, staticFactionIndex,
+      rawHeaderFields: f, rawHeaderTokenSpans, rawPayloadRows: payloadRows, payloadTokenColumns, payloadTokenSpans,
+      source: { file: "troops.txt", line: headerLine },
+      payloadSources: sourceLines.slice(1).map((line) => ({ file: "troops.txt", line })),
+    };
+  });
+
 const parsers = {
   "factions.txt": parseFactions,
   "info_pages.txt": (text) => readCounted("info_pages.txt", text, "infopagesfile version 1", (reader, index) => {
@@ -761,32 +801,7 @@ const parsers = {
     }
     return records;
   },
-  "troops.txt": (text) => readCounted("troops.txt", text, "troopsfile version 2", (r, i) => {
-    if (i !== 0) r.expected("");
-    const headerLine = r.line + 1;
-    const f = r.readFields(5);
-    const rawHeaderTokenSpans = r.lastFieldSpans;
-    const flags = r.integer(f[4]);
-    const payloadRows = [];
-    const sourceLines = [headerLine];
-    for (let row = 0; row < 5; row += 1) {
-      sourceLines.push(r.line + 1);
-      const payloadRow = r.readLine();
-      payloadRows.push(payloadRow);
-    }
-    const payloadTokenSpans = payloadRows.map((row) => [...row.matchAll(/\S+/g)].map(({ index: column, 0: raw }) => ({ startColumn: column + 1, endColumn: column + raw.length + 1 })));
-    const payloadTokenColumns = payloadTokenSpans.map((spans) => spans.map(({ startColumn }) => startColumn));
-    // process_troops.py writes tuple field troop[6] (the source faction) as
-    // token 7 in the first line. Older/partial compiled tables can omit it;
-    // keep that absence explicit instead of inventing a faction.
-    const staticFactionIndex = f.length > 7 ? r.integer(f[7]) : null;
-    return {
-      index: i, id: f[0], name: f[1], namePlural: f[2], flags, staticFactionIndex,
-      rawHeaderFields: f, rawHeaderTokenSpans, rawPayloadRows: payloadRows, payloadTokenColumns, payloadTokenSpans,
-      source: { file: "troops.txt", line: headerLine },
-      payloadSources: sourceLines.slice(1).map((line) => ({ file: "troops.txt", line })),
-    };
-  }),
+  "troops.txt": text => finishSteps(troopSteps(text)),
   "skills.txt": (text) => readCounted("skills.txt", text, null, (r, i) => {
     const sourceLine = r.line + 1;
     const fields = r.readFields(5, { exact: true });
@@ -1327,13 +1342,31 @@ function moduleTableDiagnostic(fileName, text, records, status = "parsed") {
   });
 }
 
-export function parseModule(files, { metadataText = null } = {}) {
+export function parseModule(files, options) {
+  return finishSteps(moduleSteps(files, options));
+}
+
+export async function parseModuleCooperatively(files, checkpoint) {
+  const steps = moduleSteps(files);
+  for (let step = steps.next(); ; step = steps.next()) {
+    if (step.done) return step.value;
+    const pause = checkpoint("module", ...step.value);
+    if (pause) await pause;
+  }
+}
+
+function* moduleSteps(files, { metadataText = null } = {}) {
   const normalized = new Map([...files].map(([name, value]) => [name.toLowerCase(), value]));
   const missing = REQUIRED_MODULE_FILES.filter((name) => !normalized.has(name));
   if (missing.length) return { ok: false, missing, module: null };
   const module = Object.create(null);
   const tableDiagnostics = Object.create(null);
-  for (const fileName of REQUIRED_MODULE_FILES) module[fileName] = parseModuleFile(fileName, normalized.get(fileName));
+  for (const fileName of REQUIRED_MODULE_FILES) {
+    yield [fileName];
+    module[fileName] = fileName === "troops.txt"
+      ? yield* troopSteps(normalized.get(fileName))
+      : parseModuleFile(fileName, normalized.get(fileName));
+  }
   const optionalModuleFiles = Object.create(null);
   for (const fileName of SUPPORTED_OPTIONAL_MODULE_FILES) {
     if (!normalized.has(fileName)) {
@@ -1341,6 +1374,7 @@ export function parseModule(files, { metadataText = null } = {}) {
       tableDiagnostics[fileName] = moduleTableDiagnostic(fileName, null, null, "missing");
     }
     else {
+      yield [fileName];
       const records = parseModuleFile(fileName, normalized.get(fileName));
       module[fileName] = records;
       optionalModuleFiles[fileName] = { status: "parsed", records };
@@ -1553,12 +1587,19 @@ export function parseModule(files, { metadataText = null } = {}) {
     : metadataText !== null ? parseWmmx(metadataText, entities) : null;
   module.metadata = metadata;
   module.dictionary = createModuleDictionary({ entities, metadata, moduleName: module.settings.module_name });
+  yield ["analysis"];
   module.operationIR = buildModuleOperationIR(module);
+  yield ["analysis"];
   module.opcodeAnalysis = analyzeModuleOpcodes(module.operationIR);
+  yield ["analysis"];
   module.slotAnalysis = analyzeModuleSlots(module.operationIR);
+  yield ["analysis"];
   module.scriptAnalysis = analyzeModuleCalls(module.operationIR, module["scripts.txt"] ?? []);
+  yield ["analysis"];
   module.groupAnalysis = analyzeModuleGroups(module);
+  yield ["analysis"];
   module.referenceAnalysis = analyzeModuleReferences(module);
+  yield ["analysis"];
   module.unifiedDictionary = createGeneratedModuleDictionary({ parsedModule: module, wmmxMetadata: metadata });
   module.dictionary = createModuleDictionary({ entities, metadata, moduleName: module.settings.module_name, generatedDictionary: module.unifiedDictionary });
   return { ok: true, missing: [], module, metadata };

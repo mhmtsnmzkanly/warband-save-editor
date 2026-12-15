@@ -55,3 +55,22 @@ test("worker cache shares table data while keeping session metadata separate and
   assert.equal(cache.get("a"), null);
   assert.equal(cache.byteLength, bytes);
 });
+
+test("module parser resumes the exact troop row and can stop before analysis", async () => {
+  const { parseModuleCooperatively } = await import("../src/js/module.js");
+  const files = new Map();
+  for (const name of REQUIRED_MODULE_FILES) files.set(name, decodeModuleText(name, await readFile("tests/fixtures/native_sav_and_module/" + name)));
+  let last = 0;
+  const parsed = await parseModuleCooperatively(files, async (phase, file, done, total) => {
+    assert.equal(phase,"module");
+    if (file === "troops.txt" && done) {
+      assert.ok(done > last && done <= total);
+      last = done;
+    }
+  });
+  assert.equal(last, parsed.module.entities.troops.length);
+  assert.equal(parsed.module.entities.troops[36].id,"trp_swadian_militia");
+  await assert.rejects(parseModuleCooperatively(files, (_,file,done) => {
+    if (file === "troops.txt" && done === 16) throw Error("cancel");
+  }), /cancel/);
+});

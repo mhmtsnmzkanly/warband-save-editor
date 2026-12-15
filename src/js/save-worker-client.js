@@ -38,8 +38,8 @@ export function exportRawSaveInWorker(bytes, { interpretation, edits, signal, on
   return runWorkerTask({ type: "export-raw", interpretation, edits }, bytes, signal, [], onProgress);
 }
 
-export function parseModuleInWorker(files, { signal } = {}) {
-  return runWorkerTask({ type: "parse-module", files }, null, signal);
+export function parseModuleInWorker(files, { signal, onProgress } = {}) {
+  return runWorkerTask({ type: "parse-module", files }, null, signal, [], onProgress);
 }
 
 export function fingerprintModuleInWorker(files, { signal } = {}) {

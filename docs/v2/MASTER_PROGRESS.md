@@ -1,3 +1,5 @@
+**2026-12-15** Worker module parsing now checkpoints tables, 16-row troop chunks and analysis stages. Cooperative and cache tests passed 5/5 in 2.09 s. Individual analysis functions and non-troop tables can still exceed the work budget.
+
 **2026-12-15** Cancellation through next animation frame measured 2.9 ms Native and 7.5 ms Big Diff in the same two-test run. The first Big Diff accessibility heading wait timed out. Retest checked the exact file name, address, library count and access to game_time after cancellation.
 
 **2026-12-15** Offline persistent-profile test created A and B from one Native version, restarted and refreshed, edited B with bread, ten militia and four promotions, visited Harlaus and Praven, exported and reopened Modified. Verified both originals and exported copy by SHA-256, no A modification. Three library tests passed together in 49.26 s.

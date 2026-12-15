@@ -827,7 +827,7 @@ async function analyzeModuleFiles(texts, { metadataText = null, generation = ++m
     let module = moduleAnalysisCache.get(cacheKey);
     if (!module) {
       setModuleIntelligenceStatus("Parsing and analyzing module tables in the worker…");
-      const response = await parseModuleInWorker(files, { signal: abortController.signal });
+      const response = await parseModuleInWorker(files, { signal: abortController.signal, onProgress: progress.update });
       if (generation !== moduleAnalysisGeneration) return { ok: false, stale: true, missing: [], module: null };
       if (!response.ok) throw new Error(response.error?.message ?? "Module analysis failed in the worker.");
       if (response.fingerprint !== fingerprint) throw new Error("Module changed while it was being analyzed; retry the module selection.");
