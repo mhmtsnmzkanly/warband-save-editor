@@ -1,3 +1,5 @@
+**2026-12-15** Army dialog filtered militia by faction and level, added 10 and transferred 4 to skirmishers. Offline Chromium undo, redo and export reparse passed in the targeted 22.00 s run. Translation tests passed separately (3/3).
+
 **2026-12-15** Direct roster history and export replay keep both arrays together. Editor and party tests passed 14/14 in 11.78 seconds, including scalar edits before a row shift and byte-identical reset. Game acceptance remains open.
 
 **2026-12-15** Add item pages through the active catalog. Tests compared all 620 Native and 1,035 Big Diff IDs and verified a two-copy Native export. Five tests passed together in 39.17 seconds. Big Diff remains browse-only for inventory additions.

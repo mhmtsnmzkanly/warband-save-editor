@@ -87,3 +87,9 @@ Imported dictionary JSON is for inspection only. Check the fingerprint and entit
 Open **Inventory & Equipment → Add item**. Search by name, symbol, index or category. Browse all definitions with Previous and Next. Choose a modifier, count and first empty bag slot, then preview the changes and choose Apply. Additional copies use the next eligible slots in ascending order. Occupied slots are never overwritten. Use Undo, Redo or Export Save as usual.
 
 The current write rules cover verified Native player mappings and the first 30 bag slots. The catalog remains searchable for other modules. Special-purpose entries and uncertain defaults have a reason beside the preview control. Count means separate copies, not remaining uses or ammunition.
+
+## Direct roster edits
+
+In **Army & Companions**, choose **Add soldiers**. Search by name or symbol and filter by faction or starting level. Select Swadian Militia and enter 10. Review the party total and apply. In **Promote**, choose that group and move 4 to Swadian Skirmisher. Expect 6 militia and 4 additional skirmishers. Undo or redo each operation separately. Export a copy.
+
+Only matching Native data supports these edits. The editor checks the party size limit for additions and moves healthy members only. Both affected groups must have zero XP and zero ready upgrades. The editor does not charge fees. New groups start with zero appearance seeds. Protected and prisoner rows are left alone. Use the game for normal paid promotions. Keep the original until you have checked faces, party size, XP, combat and a subsequent save in game.

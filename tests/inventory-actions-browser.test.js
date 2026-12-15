@@ -175,3 +175,38 @@ test("Add item covers every Native ID and previews two empty slots before applyi
     for (const slot of [0, 9]) assert.equal(checked.parsed.game.troops[0].inventory.inventory_items[slot].item_kind_id, 121);
   } finally { await browser.close(); }
 });
+
+test("Army dialog adds ten militia and promotes four to the selected branch offline", async () => {
+  const browser = await chromium.launch(launchOptions);
+  try {
+    const page = await browser.newPage({ offline: true, acceptDownloads: true });
+    page.setDefaultTimeout(20000);
+    page.on("pageerror", error => console.error(error.message));
+    await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+    await loadFixture(page);
+    await page.locator("[data-on-click=playerArmy]").click();
+    await page.locator("[data-on-click=addSoldiers]").click();
+    const dialog = page.locator("#roster-dialog");
+    await dialog.locator("[name=search]").fill("swadian_militia");
+    await dialog.locator("[name=level]").selectOption("9");
+    await dialog.locator("[name=faction]").selectOption("15");
+    await dialog.locator("[name=amount]").fill("10");
+    assert.match(await dialog.locator("output").innerText(), /0 → 10/);
+    await dialog.locator("[type=submit]").click();
+    await page.locator("[data-on-click=promoteSoldiers]").click();
+    await dialog.locator("[name=target]").selectOption("40");
+    await dialog.locator("[name=amount]").fill("4");
+    assert.match(await dialog.locator("output").innerText(), /10 → 6/);
+    await dialog.locator("[type=submit]").click();
+    await page.locator("#undo-action").click();
+    await page.locator("#redo-action").click();
+    const download = page.waitForEvent("download");
+    await page.locator("#export-save").click();
+    const bytes = await readFile(await (await download).path());
+    const files = new Map();
+    for (const name of REQUIRED_MODULE_FILES) files.set(name, decodeModuleText(name, await readFile(join(nativeDir, name))));
+    const checked = verifySaveRoundTrip(bytes, parseModule(files).module);
+    assert.equal(checked.equal, true);
+    assert.deepEqual(checked.parsed.game.parties.items[0].stacks.map(s => [s.troop_id,s.num_troops]), [[0,1],[36,6],[40,4]]);
+  } finally { await browser.close(); }
+});

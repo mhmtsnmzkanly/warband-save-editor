@@ -111,3 +111,5 @@ To publish, select GitHub Actions under Settings → Pages and set the repositor
 `PAGES_ENABLED` to `true`. Offline use requires only `dist/index.html`.
 
 **Inventory & Equipment → Add item** searches the complete active module catalog. Supported Native items can be previewed and added as separate copies to empty baseline bag slots. See the [inventory guide](docs/USER_GUIDE.md#add-item) for limits.
+
+**Army & Companions → Add soldiers / Promote** previews direct Native roster edits. These do not simulate recruitment or charge upgrade fees. See [limits and game checks](docs/USER_GUIDE.md#direct-roster-edits).

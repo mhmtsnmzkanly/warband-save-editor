@@ -1,3 +1,4 @@
+import { openRosterDialog } from "./game/actions/roster-dialog.js";
 import { createAddItemDialog } from "./game/items/add-dialog.js";
 import { allowsIndependentFields } from "./game/profiles/capabilities.js";
 import { createStore, mount } from "lime-csr-js";
@@ -325,6 +326,8 @@ mount({
     playerCharacter() { activatePlayerSection("character"); },
     playerInventory() { activatePlayerSection("inventory"); },
     playerRelationships() { activatePlayerSection("relationships"); },
+    addSoldiers() { editRoster(false); },
+    promoteSoldiers() { editRoster(true); },
     playerArmy() { activatePlayerSection("army"); },
     playerEnterprises() { activatePlayerSection("enterprises"); },
     playerQuests() { activatePlayerSection("quests"); },
@@ -2632,6 +2635,20 @@ function inventoryActionRows(plan) {
     return { path, label: field === "item_kind_id" ? "Item" : field === "_1" ? "Raw field" : field === "hit_points" ? "Raw hit points" : "Modifier", before: value(change.before), after: value(change.value) };
   });
 }
+function editRoster(promote) {
+  const editor = editorSession, module = activeModule;
+  openRosterDialog({
+    editor, module, evaluation: activeProfileEvaluation, promote,
+    current: () => editor === editorSession && module === activeModule,
+    t: key => translate("roster." + key, uiLocale),
+    applied() {
+      store.set("armyActionPreview", null);
+      store.set("armyActionMessage", translate("roster.done", uiLocale));
+      refreshPlayerViewModel();
+    },
+  });
+}
+
 const openAddItem = createAddItemDialog({
   t: (key, values) => translate(key, uiLocale, values),
   preview: params => previewInventoryAction("inventory.addItem", { ...params, locale: uiLocale }),
