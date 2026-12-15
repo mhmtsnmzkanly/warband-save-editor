@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { parseModule } from "../src/js/module.js";
+import { fingerprintModuleFiles } from "../src/js/module-fingerprint.js";
+import { decodeModuleText, parseModule, REQUIRED_MODULE_FILES } from "../src/js/module.js";
 import { parseSavedGame } from "../src/js/save.js";
 import { parseWmmx } from "../src/js/wmmx.js";
 import { compareSaveModels, loadComparisonInputs } from "../tools/compare-saves.mjs";
@@ -106,6 +107,11 @@ test("CLI input loader reports compatibility and verifies original save hashes r
   assert.equal(afterHash, beforeHash);
   assert.equal(report.compatibility.before.state, "PARTIAL_MATCH");
   assert.ok(report.sources.idFingerprints.troops);
+  const files = new Map();
+  for (const name of REQUIRED_MODULE_FILES) files.set(name,decodeModuleText(name,await readFile(path.join(fixtureDir,name))));
+  assert.equal(report.sources.requiredModuleFingerprint, fingerprintModuleFiles(files));
+  const metadata = await readFile(path.join(fixtureDir, "Native.wmmx"));
+  assert.equal(report.sources.metadataSha256, createHash("sha256").update(metadata).digest("hex"));
 });
 
 test("Big Diff saves retain a hard Native MISMATCH warning instead of receiving symbolic compatibility", async () => {
@@ -146,5 +152,23 @@ test("CLI writes a JSON report to a new path and refuses to overwrite source sav
     assert.match(overwrite.stderr, /must not overwrite either source save/);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test("comparison CLI honors WMMX encoding and rejects invalid encoded input", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "warbender-metadata-"));
+  const metadataPath = path.join(directory, "custom.wmmx");
+  const options = { beforePath:savePath, afterPath:savePath, modulePath:fixtureDir, metadataPath };
+  try {
+    const xml = await readFile(path.join(fixtureDir, "Native.wmmx"), "utf8");
+    const bytes = Buffer.from("\ufeff" + xml.replace(/encoding="utf-8"/i, 'encoding="UTF-16"'), "utf16le");
+    await writeFile(metadataPath,bytes);
+    const report = await loadComparisonInputs(options);
+    assert.equal(report.sources.metadataSha256, createHash("sha256").update(bytes).digest("hex"));
+    assert.equal(report.counts.allDifferences,0);
+    await writeFile(metadataPath, bytes.subarray(0,bytes.length-1));
+    await assert.rejects(loadComparisonInputs(options), /encoded data|encoding/i);
+  } finally {
+    await rm(directory, { recursive:true, force:true });
   }
 });

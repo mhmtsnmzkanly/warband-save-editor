@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { readFile, readdir, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseModule, REQUIRED_MODULE_FILES } from "../src/js/module.js";
+import { fingerprintModuleFiles } from "../src/js/module-fingerprint.js";
+import { decodeModuleText, parseModule, REQUIRED_MODULE_FILES } from "../src/js/module.js";
 import { parseSavedGame, validateSaveFileSize } from "../src/js/save.js";
 import { gameProfileRegistry } from "../src/js/game/profiles/index.js";
 import { compareSaveModels, encodeValue, matchesFilters } from "../src/js/save-comparison.js";
@@ -15,22 +16,20 @@ export async function loadComparisonInputs({ beforePath, afterPath, modulePath, 
   const moduleFiles = new Map();
   for (const name of REQUIRED_MODULE_FILES) {
     const fullPath = path.join(moduleDirectory, name);
-    try { moduleFiles.set(name, await readFile(fullPath, "utf8")); }
+    try { moduleFiles.set(name, decodeModuleText(name, await readFile(fullPath))); }
     catch (error) { if (error.code !== "ENOENT") throw error; }
   }
-  let metadataText = null;
-  if (metadataPath) metadataText = await readFile(metadataPath, "utf8");
-  else {
-    const metadataCandidates = (await readdir(moduleDirectory)).filter((name) => name.toLowerCase().endsWith(".wmmx"));
-    if (metadataCandidates.length > 1) throw new Error("More than one WMMX file is present; choose one explicitly with --metadata.");
-    if (metadataCandidates.length === 1) metadataText = await readFile(path.join(moduleDirectory, metadataCandidates[0]), "utf8");
+  if (!metadataPath) {
+    const candidates = (await readdir(moduleDirectory)).filter(name => name.toLowerCase().endsWith(".wmmx"));
+    if (candidates.length > 1) throw new Error("More than one WMMX file is present; choose one explicitly with --metadata.");
+    if (candidates.length === 1) metadataPath = path.join(moduleDirectory, candidates[0]);
   }
+  const metadataBytes = metadataPath ? await readFile(metadataPath) : null;
+  const metadataText = metadataBytes ? decodeModuleText("metadata.wmmx", metadataBytes) : null;
   const parsedModule = parseModule(moduleFiles, { metadataText });
   if (!parsedModule.ok) throw new Error(`Compiled module is missing required tables: ${parsedModule.missing.join(", ")}`);
-  const beforeBuffer = await readFile(beforePath), afterBuffer = await readFile(afterPath);
-  validateSaveFileSize(beforeBuffer.byteLength); validateSaveFileSize(afterBuffer.byteLength);
-  const beforeBytes = new Uint8Array(beforeBuffer);
-  const afterBytes = new Uint8Array(afterBuffer);
+  const beforeBytes = await readFile(beforePath), afterBytes = await readFile(afterPath);
+  validateSaveFileSize(beforeBytes.byteLength); validateSaveFileSize(afterBytes.byteLength);
   const beforeHash = createHash("sha256").update(beforeBytes).digest("hex");
   const afterHash = createHash("sha256").update(afterBytes).digest("hex");
   const beforeParsed = parseSavedGame(beforeBytes, parsedModule.module);
@@ -47,6 +46,8 @@ export async function loadComparisonInputs({ beforePath, afterPath, modulePath, 
       before: { path: path.resolve(beforePath), bytes: beforeBytes.byteLength, sha256: beforeHash, header: encodeValue(beforeParsed.game.header) },
       after: { path: path.resolve(afterPath), bytes: afterBytes.byteLength, sha256: afterHash, header: encodeValue(afterParsed.game.header) },
       modulePath: moduleDirectory,
+      requiredModuleFingerprint: fingerprintModuleFiles(moduleFiles),
+      metadataSha256: metadataBytes ? createHash("sha256").update(metadataBytes).digest("hex") : null,
       moduleName: parsedModule.module.settings?.module_name ?? null,
       moduleCounts: Object.fromEntries(Object.entries(parsedModule.module.entities).map(([name, rows]) => [name, rows.length]).concat([["variables", parsedModule.module.variables.length]])),
       idFingerprints: Object.fromEntries(Object.entries(parsedModule.module.entities).map(([name, rows]) => [name, createHash("sha256").update(rows.map((row) => row.id).join("\n")).digest("hex")]).concat([["variables", createHash("sha256").update(parsedModule.module.variables.map((row) => row.id).join("\n")).digest("hex")]])),
