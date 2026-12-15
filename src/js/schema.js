@@ -51,6 +51,30 @@ function active(field, object, context) {
   return true;
 }
 
+function readCollectionHeader(type, reader, context) {
+  const length = collectionLength(type, reader, context);
+  const dynamicItemCount = type.dynamicCount ? reader.readInt32() : undefined;
+  if (!Number.isSafeInteger(length) || length < 0 || length > type.maxLength) throw new RangeError(`Invalid schema collection length ${length}`);
+  const entriesRead = context.collectionEntriesRead ?? 0;
+  const entryLimit = context.maxTotalCollectionEntries ?? DEFAULT_MAX_TOTAL_COLLECTION_ENTRIES;
+  if (!Number.isSafeInteger(entryLimit) || entryLimit < 0 || length > entryLimit - entriesRead) {
+    throw new RangeError(`Total collection entry limit ${entryLimit} exceeded at ${reader.currentPath || "<root>"} (requested ${length}, already read ${entriesRead}).`);
+  }
+  context.collectionEntriesRead = entriesRead + length;
+  context.indexStack ??= [];
+  return { length, dynamicItemCount };
+}
+
+function writeCollectionHeader(type, writer, data, context) {
+  const items = type.dynamicCount ? data?.items : data;
+  const expected = typeof type.length === "number" ? type.length : type.getLength ? type.getLength(context, context.recordStack?.[context.recordStack.length - 1]) : items?.length;
+  if (!Array.isArray(items) || items.length !== expected || items.length > type.maxLength) throw new RangeError(`Expected ${expected} collection items, got ${items?.length}`);
+  if (type.length == null && !type.getLength) writer[type.count === "uint32" ? "writeUint32" : "writeInt32"](items.length);
+  if (type.dynamicCount) writer.writeInt32(data.dynamicItemCount);
+  context.indexStack ??= [];
+  return items;
+}
+
 function readValue(type, reader, context, bitsReader) {
   if (type.kind === "custom") return type.read(reader, context);
   if (type.kind === "nullable") return readValue(type.inner, reader, context, bitsReader);
@@ -77,16 +101,7 @@ function readValue(type, reader, context, bitsReader) {
     return { ...readRecord({ fields: type.fields }, reader, context), present: true, originalPresent: true, presenceRaw };
   }
   if (type.kind === "array") {
-    const length = collectionLength(type, reader, context);
-    const dynamicItemCount = type.dynamicCount ? reader.readInt32() : undefined;
-    if (!Number.isSafeInteger(length) || length < 0 || length > type.maxLength) throw new RangeError(`Invalid schema collection length ${length}`);
-    const entriesRead = context.collectionEntriesRead ?? 0;
-    const entryLimit = context.maxTotalCollectionEntries ?? DEFAULT_MAX_TOTAL_COLLECTION_ENTRIES;
-    if (!Number.isSafeInteger(entryLimit) || entryLimit < 0 || length > entryLimit - entriesRead) {
-      throw new RangeError(`Total collection entry limit ${entryLimit} exceeded at ${reader.currentPath || "<root>"} (requested ${length}, already read ${entriesRead}).`);
-    }
-    context.collectionEntriesRead = entriesRead + length;
-    context.indexStack ??= [];
+    const { length, dynamicItemCount } = readCollectionHeader(type, reader, context);
     const items = Array.from({ length }, (_, index) => reader.withPath(index, () => {
       context.indexStack.push(index);
       try { return readValue(type.item, reader, context, bitsReader); }
@@ -126,12 +141,7 @@ function writeValue(type, writer, data, context, bitsWriter) {
     return;
   }
   if (type.kind === "array") {
-    const items = type.dynamicCount ? data?.items : data;
-    const expected = typeof type.length === "number" ? type.length : type.getLength ? type.getLength(context, context.recordStack?.[context.recordStack.length - 1]) : items?.length;
-    if (!Array.isArray(items) || items.length !== expected || items.length > type.maxLength) throw new RangeError(`Expected ${expected} collection items, got ${items?.length}`);
-    if (type.length == null && !type.getLength) writer[type.count === "uint32" ? "writeUint32" : "writeInt32"](items.length);
-    if (type.dynamicCount) writer.writeInt32(data.dynamicItemCount);
-    context.indexStack ??= [];
+    const items = writeCollectionHeader(type, writer, data, context);
     items.forEach((item, index) => writer.withPath(index, () => {
       context.indexStack.push(index);
       try { writeValue(type.item, writer, item, context, bitsWriter); }
@@ -151,7 +161,7 @@ export function readRecord(schema, reader, context = {}) {
     for (const field of schema.fields) {
       if (!active(field, result, context)) continue;
       const start = reader.offset;
-      const path = [...reader.path, field.name].join(".");
+      const path = context.fieldRanges && [...reader.path, field.name].join(".");
       result[field.name] = reader.withPath(field.name, () => readValue(field.type, reader, context, bitReader));
       context.fieldRanges?.push({ start, end: reader.offset, path });
       field.capture?.(result[field.name], result, context);
@@ -177,4 +187,43 @@ export function validateSchemaValue(type, value, context = {}) {
   const writer = new BinaryWriter();
   writeValue(type, writer, value, context, new BitFieldWriter(writer));
   return writer.finish();
+}
+
+// Save sections are top-level arrays. Keep the cursor, bit stream and root
+// context alive across pauses. Nested records use the ordinary schema codecs.
+export async function processSections(schema, stream, data, context, checkpoint, writing) {
+  const bits = writing ? new BitFieldWriter(stream) : new BitFieldReader(stream);
+  context.recordStack = [data];
+  try {
+    for (const field of schema.fields) {
+      const { name, type } = field;
+      if (!active(field, data, context)) continue;
+      if (writing && !Object.hasOwn(data, name)) throw new TypeError(`Missing schema field: ${name}`);
+      stream.path.push(name);
+      try {
+        if (type.kind !== "array") {
+          if (writing) writeValue(type, stream, data[name], context, bits);
+          else data[name] = readValue(type, stream, context, bits);
+        } else {
+          const header = writing ? null : readCollectionHeader(type, stream, context);
+          const items = writing ? writeCollectionHeader(type, stream, data[name], context) : new Array(header.length);
+          for (let index = 0; index < items.length; index++) {
+            stream.withPath(index, () => {
+              context.indexStack.push(index);
+              try {
+                if (writing) writeValue(type.item, stream, items[index], context, bits);
+                else items[index] = readValue(type.item, stream, context, bits);
+              } finally { context.indexStack.pop(); }
+            });
+            if ((index & 7) === 7 || index + 1 === items.length) {
+              const pause = checkpoint(name, index + 1, items.length);
+              if (pause) await pause;
+            }
+          }
+          if (!writing) data[name] = type.dynamicCount ? { items, dynamicItemCount: header.dynamicItemCount } : items;
+        }
+        if (!writing) field.capture?.(data[name], data, context);
+      } finally { stream.path.pop(); }
+    }
+  } finally { context.recordStack.pop(); }
 }
