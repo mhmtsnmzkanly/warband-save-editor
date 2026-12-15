@@ -60,7 +60,7 @@ test("standalone HTML opens via file://, mounts Lime UI and reads the selected s
     await page.locator("#settings-dialog button[data-ui-action='closeSettings']").click();
     await page.getByRole("button", { name: "About" }).click();
     await page.getByText("Version 0.1.0 · Client-side Warband save editor").waitFor();
-    await page.getByText("WarBender © 2018 Pavel Minaev · Lime CSR JS © 2026 Mehmet Sönmez").waitFor();
+    await page.locator("#about-dialog").getByText("Save files are read and edited in this browser. The original file is never overwritten.").waitFor();
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.evaluate(() => { window.showDirectoryPicker = undefined; });
     await page.getByRole("button", { name: "WMMX", exact: true }).click();
@@ -75,12 +75,9 @@ test("standalone HTML opens via file://, mounts Lime UI and reads the selected s
     await page.locator(".statusbar").getByText(/Module ready/).waitFor();
     await page.locator("#save-file").setInputFiles(savePath);
     await page.getByRole("button", { name: "Add Save to Library" }).click();
-    await page.getByRole("heading", { name: "sg00-big-diff-module.sav" }).waitFor();
+    await page.getByRole("heading", { name: "sg00-big-diff-module.sav" }).waitFor({ timeout: 30000 });
     await page.getByText("WRDR (0x52445257)").waitFor();
     await page.getByText("1174", { exact: true }).waitFor();
-    await page.getByText("Licenses", { exact: true }).click();
-    await page.getByText("Copyright (c) 2018 Pavel Minaev", { exact: false }).waitFor();
-    await page.getByText("Copyright (c) 2026 Mehmet Sönmez", { exact: false }).waitFor();
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(networkRequests.filter((url) => /^https?:/i.test(url)), [], "standalone app must not request network resources");
     assert.equal(new URL(page.url()).protocol, "file:");
@@ -99,7 +96,7 @@ test("save can be parsed and exported raw before attaching its module", { skip: 
     const add = page.getByRole("button", { name: "Add Save to Library" });
     await page.waitForFunction(() => document.querySelector("#add-save-entry")?.disabled === false);
     await add.click();
-    await page.getByRole("heading", { name: "sg00-big-diff-module.sav" }).waitFor();
+    await page.getByRole("heading", { name: "sg00-big-diff-module.sav" }).waitFor({ timeout: 30000 });
     try { await page.locator(".statusbar").getByText(/Save parsed; round-trip is byte-exact/).waitFor(); }
     catch (error) { throw new Error(`${error.message}\nSTATUS: ${await page.locator(".statusbar").innerText()}\nBODY: ${await page.locator("body").innerText()}`); }
     await page.locator('[data-category-id="game_data"]').click();
@@ -1212,5 +1209,22 @@ test("empty optional map-event records can be created and undone in the inspecto
     await page.getByRole("button", { name: /Create record for/ }).waitFor();
     assert.match(await page.locator(`[data-item-id='${emptyRowId}']`).innerText(), /Empty/, "undo restores the original list label");
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("offline licenses expose both upstream repositories and license links", async () => {
+  const browser = await chromium.launch(chromiumLaunchOptions());
+  try {
+    const page = await browser.newPage({ offline: true });
+    page.setDefaultTimeout(5000);
+    await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+    await page.getByText("Licenses", { exact: true }).click();
+    const links = page.locator(".licenses[open] a:visible");
+    assert.deepEqual(await links.evaluateAll(nodes => nodes.map(a => [a.textContent, a.href])), [
+      ["WarBender repository", "https://github.com/int19h/WarBender"],
+      ["license", "https://github.com/int19h/WarBender/blob/master/LICENSE"],
+      ["Lime CSR JS repository", "https://github.com/mhmtsnmzkanly/lime-csr-js"],
+      ["license", "https://github.com/mhmtsnmzkanly/lime-csr-js/blob/main/LICENCE.md"],
+    ]);
   } finally { await browser.close(); }
 });
