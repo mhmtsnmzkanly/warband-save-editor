@@ -1607,10 +1607,17 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
     "tag_uses.txt": "0 1 2; 3 4 5\n\n",
   };
   for (const files of [nativeFiles, bigDiffFiles]) for (const [name, contents] of Object.entries(optionalFixtures)) files.set(name, contents);
-  for (const [name, parsedModule, sourceFiles] of [["Native", parseModule(nativeFiles).module, nativeFiles], ["Big Diff", parseModule(bigDiffFiles).module, bigDiffFiles]]) {
+  for (const [name, sourceFiles] of [["Native", nativeFiles], ["Big Diff", bigDiffFiles]]) {
+    const parsedModule = parseModule(sourceFiles).module;
     const json = serializeModuleDictionary(parsedModule.unifiedDictionary);
     assert.ok(Buffer.byteLength(json) < 32 * 1024 * 1024, `${name} dictionary should remain below the import byte limit`);
     const wire = JSON.parse(json);
+    // Each negative case mutates just one namespace. Still submit the full
+    // dictionary to the importer, including all other tables and diagnostics.
+    function copyForMutation(key) {
+      const entities = { ...wire.entities, [key]: structuredClone(wire.entities[key]) };
+      return { ...wire, entities };
+    }
     assert.equal(wire.formatVersion, 2);
     assert.equal(wire.entities.variable_uses.length, 2, `${name} variable-use rows are portable`);
     assert.equal(wire.entities.tag_uses.length, 2, `${name} tag-use rows, including empty rows, are portable`);
@@ -1624,12 +1631,12 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
       const [start, end] = entry[4].split(";")[tokenIndex].split(":").map(Number);
       assert.equal(tagLine.slice(start - 1, end - 1), token, `${name} tag-use token span maps to source`);
     }
-    const malformedVariableUsage = structuredClone(wire);
+    const malformedVariableUsage = copyForMutation("variableUsesSourceJson");
     const malformedVariableRows = JSON.parse(malformedVariableUsage.entities.variableUsesSourceJson);
     malformedVariableRows[0][4] = "1:1";
     malformedVariableUsage.entities.variableUsesSourceJson = JSON.stringify(malformedVariableRows);
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedVariableUsage)), /Malformed packed variable-use row/);
-    const malformedTagUsage = structuredClone(wire);
+    const malformedTagUsage = copyForMutation("tagUsesSourceJson");
     const malformedTagRows = JSON.parse(malformedTagUsage.entities.tagUsesSourceJson);
     malformedTagRows[0][3][0][4] = "1:2;1:2;1:2";
     malformedTagUsage.entities.tagUsesSourceJson = JSON.stringify(malformedTagRows);
@@ -1667,7 +1674,7 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
       }
     }
     assert.ok(scriptTokenChecks > 0, `${name} script payload has exact source-token checks`);
-    const detachedScriptSource = structuredClone(wire);
+    const detachedScriptSource = copyForMutation("scriptsOperationSourceJson");
     const detachedScriptRows = JSON.parse(detachedScriptSource.entities.scriptsOperationSourceJson);
     detachedScriptRows[0][7][0][4] = "1:2";
     detachedScriptSource.entities.scriptsOperationSourceJson = JSON.stringify(detachedScriptRows);
@@ -1685,23 +1692,23 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
     assert.equal(wire.entities.troops[0].rawHeaderTokenSpans[0], "1:11", `${name} spans use compact column pairs on the wire`);
     assert.match(wire.entities.troops[0].payloadTokenSpanPairs[0][0], /^\d+:\d+$/, `${name} payload spans use one compact pair per token on the wire`);
     assert.equal(Object.hasOwn(wire.entities.troops[0], "payloadTokenColumns"), false, `${name} portable payload omits the duplicate start-column array`);
-    const malformedPayloadSpan = structuredClone(wire);
+    const malformedPayloadSpan = copyForMutation("troops");
     malformedPayloadSpan.entities.troops[0].payloadTokenSpanPairs[0][0] = "1:1";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedPayloadSpan)), /Malformed troop payload token span/, `${name} rejects a payload span that does not map to its raw token`);
-    const malformedTroopHeaderSpan = structuredClone(wire);
+    const malformedTroopHeaderSpan = copyForMutation("troops");
     malformedTroopHeaderSpan.entities.troops[0].rawHeaderTokenSpans[0] = "1:2";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedTroopHeaderSpan)), /Malformed troop header token spans/, `${name} rejects header spans detached from raw fields`);
-    const mismatchedFactionProjection = structuredClone(wire);
+    const mismatchedFactionProjection = copyForMutation("troops");
     mismatchedFactionProjection.entities.troops[0].rawHeaderFields[7] = "14";
     assert.throws(() => importModuleDictionary(JSON.stringify(mismatchedFactionProjection)), /Troop static faction projection disagrees/, `${name} rejects a detached static faction projection`);
-    const mismatchedNameProjection = structuredClone(wire);
+    const mismatchedNameProjection = copyForMutation("troops");
     mismatchedNameProjection.entities.troops[0].name = "Detached name";
     assert.throws(() => importModuleDictionary(JSON.stringify(mismatchedNameProjection)), /Troop name projection disagrees/, `${name} rejects a detached troop name projection`);
-    const mismatchedFlagsProjection = structuredClone(wire);
+    const mismatchedFlagsProjection = copyForMutation("troops");
     mismatchedFlagsProjection.entities.troops[0].flags += 1;
     assert.throws(() => importModuleDictionary(JSON.stringify(mismatchedFlagsProjection)), /Troop flags projection disagrees/, `${name} rejects a detached troop flags projection`);
     assert.throws(() => decodeCompactTokenSpanPairs("speaker=1:1;bad"), /Malformed compact token span/, `${name} rejects malformed named dialog-field spans`);
-    const malformedDialogSpan = structuredClone(wire);
+    const malformedDialogSpan = copyForMutation("conversation");
     malformedDialogSpan.entities.conversation[0].fieldTokenSpanPairs = "speaker=1:1;bad";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedDialogSpan)), /Malformed compact token span/, `${name} import rejects malformed compact dialog spans`);
     assert.equal(wire.globals[0].idTokenSpan, `1:${wire.globals[0].id.length + 1}`, `${name} global ID spans use compact wire strings`);
@@ -1734,10 +1741,10 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
     for (const [index, field] of ["id", "name", "attribute", "maxLevel", "description"].entries()) {
       assert.equal(skillSourceLine.slice(skillSpans[field].startColumn - 1, skillSpans[field].endColumn - 1), JSON.parse(imported.entities.skills[0].rawFieldsJson)[index], `${name} skill ${field} span maps to its source token`);
     }
-    const malformedSkillSpan = structuredClone(wire);
+    const malformedSkillSpan = copyForMutation("skills");
     malformedSkillSpan.entities.skills[0].fieldTokenSpanPairs = "id=1:1";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedSkillSpan)), /Malformed portable skill token spans|Malformed compact token span/, `${name} rejects incomplete skill token lineage`);
-    const mismatchedSkillProjection = structuredClone(wire);
+    const mismatchedSkillProjection = copyForMutation("skills");
     mismatchedSkillProjection.entities.skills[0].attribute += 1;
     assert.throws(() => importModuleDictionary(JSON.stringify(mismatchedSkillProjection)), /Portable skill projection disagrees/, `${name} rejects a skill projection detached from raw tokens`);
     assert.equal(Object.keys(decodeCompactTokenSpanPairs(imported.entities.music[0].fieldTokenSpanPairs)).length, 3, `${name} music preserves all three field spans`);
@@ -1747,7 +1754,7 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
       const span = musicSpans[`f${index}`];
       assert.equal(musicLine.slice(span.startColumn - 1, span.endColumn - 1), field, `${name} music field ${index} span maps to its source token`);
     }
-    const malformedMusicSpan = structuredClone(wire);
+    const malformedMusicSpan = copyForMutation("music");
     malformedMusicSpan.entities.music[0].fieldTokenSpanPairs = "f0=1:1";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedMusicSpan)), /Malformed compact token span|Malformed portable music token spans/, `${name} rejects incomplete music token lineage`);
     assert.equal(Object.keys(decodeCompactTokenSpanPairs(imported.entities.quick_strings[0].fieldTokenSpanPairs)).length, 2, `${name} quick strings preserve ID and text spans`);
@@ -1755,7 +1762,7 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
     const quickStringSpans = decodeCompactTokenSpanPairs(imported.entities.quick_strings[0].fieldTokenSpanPairs);
     assert.equal(quickStringLine.slice(quickStringSpans.id.startColumn - 1, quickStringSpans.id.endColumn - 1), imported.entities.quick_strings[0].id, `${name} quick-string ID span maps to source`);
     assert.equal(quickStringLine.slice(quickStringSpans.text.startColumn - 1, quickStringSpans.text.endColumn - 1), imported.entities.quick_strings[0].text, `${name} quick-string text span maps to source`);
-    const malformedQuickStringSpan = structuredClone(wire);
+    const malformedQuickStringSpan = copyForMutation("quick_strings");
     malformedQuickStringSpan.entities.quick_strings[0].fieldTokenSpanPairs = "id=1:1";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedQuickStringSpan)), /Malformed compact token span|Malformed portable quick-string token spans/, `${name} rejects incomplete quick-string token lineage`);
     assert.equal(imported.entities.sounds[0].id, "snd_test", `${name} optional sound records are portable`);
@@ -1777,10 +1784,10 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
         }
       }
     }
-    const malformedSoundSpans = structuredClone(wire);
+    const malformedSoundSpans = copyForMutation("sounds");
     malformedSoundSpans.entities.sounds[0].fieldTokenSpanPairs = "f0=1:1";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedSoundSpans)), /Malformed compact token span|Malformed portable sound/, `${name} rejects incomplete sound token spans`);
-    const detachedSampleProjection = structuredClone(wire);
+    const detachedSampleProjection = copyForMutation("sound_samples");
     detachedSampleProjection.entities.sound_samples[0].file += ".detached";
     assert.throws(() => importModuleDictionary(JSON.stringify(detachedSampleProjection)), /Portable sound-sample projection disagrees/, `${name} rejects sound sample identity detached from raw fields`);
     const skinLines = sourceFiles.get("skins.txt").split(/\r\n|\n|\r/);
@@ -1800,13 +1807,13 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
       }
     }
     assert.ok(skinTokenCount > 0, `${name} skin tokens are mapped through portable data`);
-    const malformedSkinSpans = structuredClone(wire);
+    const malformedSkinSpans = copyForMutation("skins");
     malformedSkinSpans.entities.skins[0].tokenSpansByLineJson = "{}";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedSkinSpans)), /Malformed portable skin/, `${name} rejects malformed skin token maps`);
-    const malformedSkinConstraints = structuredClone(wire);
+    const malformedSkinConstraints = copyForMutation("skins");
     malformedSkinConstraints.entities.skins[0].rawConstraintsJson = "[[\"0\",\"0\",\"0\"]]";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedSkinConstraints)), /Portable skin constraints disagree/, `${name} rejects detached skin constraints`);
-    const detachedSkinProjection = structuredClone(wire);
+    const detachedSkinProjection = copyForMutation("skins");
     detachedSkinProjection.entities.skins[0].id += "_detached";
     assert.throws(() => importModuleDictionary(JSON.stringify(detachedSkinProjection)), /Portable skin identity disagrees/, `${name} rejects skin IDs detached from source header`);
     assert.equal(imported.scripts.some(({ id }) => id === "script_test"), true, `${name} script graph retains the script identity without duplicating its entity payload`);
@@ -1825,7 +1832,7 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
     const dialogStateSpan = decodeCompactTokenSpanPairs(dialogState.fieldTokenSpanPairs).id;
     const dialogStateLine = sourceFiles.get("dialog_states.txt").split(/\r\n|\n|\r/)[dialogState.sourceLine - 1];
     assert.equal(dialogStateLine.slice(dialogStateSpan.startColumn - 1, dialogStateSpan.endColumn - 1), dialogState.id, `${name} portable dialog-state ID maps to its source token`);
-    const malformedDialogStateSpan = structuredClone(wire);
+    const malformedDialogStateSpan = copyForMutation("dialog_states");
     malformedDialogStateSpan.entities.dialog_states[0].fieldTokenSpanPairs = "id=1:1";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedDialogStateSpan)), /Malformed compact token span|Malformed portable dialog-state/, `${name} rejects malformed dialog-state source spans`);
     const actionEntries = imported.entities.actions;
@@ -1853,16 +1860,16 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
       }
     }
     assert.equal(actionHeaderTokenCount, parsedModule["actions.txt"].reduce((count, action) => count + action.rawFields.length, 0), `${name} action header token coverage is complete`);
-    const malformedActionHeader = structuredClone(wire);
+    const malformedActionHeader = copyForMutation("actions");
     malformedActionHeader.entities.actions[0].fieldTokenSpanPairs = "id=1:1";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedActionHeader)), /Malformed compact token span|Malformed portable action/, `${name} rejects incomplete action header spans`);
-    const detachedActionProjection = structuredClone(wire);
+    const detachedActionProjection = copyForMutation("actions");
     detachedActionProjection.entities.actions[0].id += "_detached";
     assert.throws(() => importModuleDictionary(JSON.stringify(detachedActionProjection)), /Portable action projection disagrees/, `${name} rejects action IDs detached from raw header fields`);
-    const malformedActionFrames = structuredClone(wire);
+    const malformedActionFrames = copyForMutation("actions");
     malformedActionFrames.entities.actions[0].framesJson = "not-json";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedActionFrames)), /Malformed portable action frame JSON/, `${name} rejects malformed portable action frames`);
-    const detachedActionFrameSpan = structuredClone(wire);
+    const detachedActionFrameSpan = copyForMutation("actions");
     const frameRows = JSON.parse(detachedActionFrameSpan.entities.actions[0].framesJson);
     frameRows[0][2][0] = "1:2";
     detachedActionFrameSpan.entities.actions[0].framesJson = JSON.stringify(frameRows);
@@ -1876,10 +1883,10 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
       const span = presentationSpans[field];
       assert.equal(presentationLine.slice(span.startColumn - 1, span.endColumn - 1), presentationRaw[index], `${name} presentation ${field} maps to exact source token`);
     }
-    const malformedPresentationSpan = structuredClone(wire);
+    const malformedPresentationSpan = copyForMutation("presentations");
     malformedPresentationSpan.entities.presentations[0].fieldTokenSpanPairs = "id=1:1";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedPresentationSpan)), /Malformed compact token span|Malformed portable presentation/, `${name} rejects incomplete presentation header spans`);
-    const detachedPresentationMesh = structuredClone(wire);
+    const detachedPresentationMesh = copyForMutation("presentations");
     detachedPresentationMesh.entities.presentations[0].mesh += 1;
     assert.throws(() => importModuleDictionary(JSON.stringify(detachedPresentationMesh)), /Portable presentation projection disagrees/, `${name} rejects detached presentation mesh projection`);
     const presentationTriggerSource = JSON.parse(imported.entities.presentationsTriggerSourceJson);
@@ -1900,7 +1907,7 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
           }), [operation[1], operation[2], ...operation[3]], `${name} presentation operation tokens map to source`);
       }
     }
-    const malformedPresentationOperation = structuredClone(wire);
+    const malformedPresentationOperation = copyForMutation("presentationsTriggerSourceJson");
     const presentationTriggers = JSON.parse(malformedPresentationOperation.entities.presentationsTriggerSourceJson);
     presentationTriggers[0][1][0][4][0][1] += "x";
     malformedPresentationOperation.entities.presentationsTriggerSourceJson = JSON.stringify(presentationTriggers);
@@ -1913,7 +1920,7 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
       const [start, end] = scenePropHeader[3].split(";")[index].split(":").map(Number);
       return scenePropSourceLine.slice(start - 1, end - 1);
     }), scenePropHeader[2], `${name} packed scene-prop header spans map to exact source tokens`);
-    const detachedScenePropHeader = structuredClone(wire);
+    const detachedScenePropHeader = copyForMutation("scene_propsHeaderTokenLineageJson");
     const alteredScenePropHeader = JSON.parse(detachedScenePropHeader.entities.scene_propsHeaderTokenLineageJson);
     alteredScenePropHeader[0][2][0] += "_detached";
     detachedScenePropHeader.entities.scene_propsHeaderTokenLineageJson = JSON.stringify(alteredScenePropHeader);
@@ -1936,7 +1943,7 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
           }), [operation[1], operation[2], ...operation[3]], `${name} scene-prop operation tokens map to source`);
       }
     }
-    const malformedScenePropOperation = structuredClone(wire);
+    const malformedScenePropOperation = copyForMutation("scene_propsTriggerSourceJson");
     const alteredScenePropTriggers = JSON.parse(malformedScenePropOperation.entities.scene_propsTriggerSourceJson);
     alteredScenePropTriggers[0][1][0][4][0][1] += "x";
     malformedScenePropOperation.entities.scene_propsTriggerSourceJson = JSON.stringify(alteredScenePropTriggers);
@@ -1950,7 +1957,7 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
     const missionDescriptionSpan = mission.descriptionSourceLineTokenSpan.split(":").map(Number);
     assert.deepEqual(Object.values(missionHeaderSpans).map((span, index) => missionSourceLines[mission.sourceLine - 1].slice(span.startColumn - 1, span.endColumn - 1)), missionRawHeader, `${name} mission header spans map to exact source tokens`);
     assert.equal(missionSourceLines[missionDescriptionSpan[0] - 1].slice(missionDescriptionSpan[1] - 1, missionDescriptionSpan[2] - 1), mission.description, `${name} mission description span maps to exact source line`);
-    const detachedMissionDescription = structuredClone(wire);
+    const detachedMissionDescription = copyForMutation("mission_templates");
     detachedMissionDescription.entities.mission_templates[0].descriptionSourceLineTokenSpan = `${mission.sourceLine}:1:${mission.description.length + 2}`;
     assert.throws(() => importModuleDictionary(JSON.stringify(detachedMissionDescription)), /Portable mission-template projection disagrees/, `${name} rejects detached mission description source spans`);
     const conversationMetadata = JSON.parse(imported.entities.conversationMetadataJson);
@@ -1986,15 +1993,15 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
       }
     }
     assert.ok(conversationOperationTokenCount > 0, `${name} conversation operation tokens are retained`);
-    const malformedConversationOperation = structuredClone(wire);
+    const malformedConversationOperation = copyForMutation("conversationOperationSourceJson");
     malformedConversationOperation.entities.conversationOperationSourceJson = "not-json";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedConversationOperation)), /Malformed packed conversation operation source data/);
-    const detachedConversationOperation = structuredClone(wire);
+    const detachedConversationOperation = copyForMutation("conversationOperationSourceJson");
     const detachedOperationRows = JSON.parse(detachedConversationOperation.entities.conversationOperationSourceJson);
     detachedOperationRows[0][2][0][4] = "1:2;1:2";
     detachedConversationOperation.entities.conversationOperationSourceJson = JSON.stringify(detachedOperationRows);
     assert.throws(() => importModuleDictionary(JSON.stringify(detachedConversationOperation)), /Malformed packed conversation operation blocks or count tokens/);
-    const detachedConversation = structuredClone(wire);
+    const detachedConversation = copyForMutation("conversationMetadataJson");
     const alteredConversation = JSON.parse(detachedConversation.entities.conversationMetadataJson);
     alteredConversation[0][5] += "_detached";
     detachedConversation.entities.conversationMetadataJson = JSON.stringify(alteredConversation);
@@ -2028,7 +2035,7 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
     const wireMesh = wire.entities.meshes.find(({ index }) => index === meshWithParameters.index);
     assert.deepEqual(importedMesh.parameterTokenSpans, meshWithParameters.parameterTokenSpans, `${name} mesh parameter spans survive dictionary round-trip`);
     assert.equal(wireMesh.parameterTokenSpans[0], `${meshWithParameters.parameterTokenSpans[0].startColumn}:${meshWithParameters.parameterTokenSpans[0].endColumn}`, `${name} mesh parameter spans are compact on the wire`);
-    const malformedMeshSpan = structuredClone(wire);
+    const malformedMeshSpan = copyForMutation("meshes");
     malformedMeshSpan.entities.meshes.find(({ index }) => index === meshWithParameters.index).parameterTokenSpans[0] = "1:2";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedMeshSpan)), /Malformed meshes parameter token span/, `${name} import rejects parameter spans detached from raw header span positions`);
     const postfxWithParameters = parsedModule.entities.postfx.find(({ rawParameters }) => rawParameters.length > 0);
@@ -2036,7 +2043,7 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
     const wirePostfx = wire.entities.postfx.find(({ index }) => index === postfxWithParameters.index);
     assert.deepEqual(importedPostfx.parameterTokenSpans, postfxWithParameters.parameterTokenSpans, `${name} postfx parameter spans survive dictionary round-trip`);
     assert.equal(wirePostfx.parameterTokenSpans[0], `${postfxWithParameters.parameterTokenSpans[0].startColumn}:${postfxWithParameters.parameterTokenSpans[0].endColumn}`, `${name} postfx parameter spans are compact on the wire`);
-    const malformedPostfxSpan = structuredClone(wire);
+    const malformedPostfxSpan = copyForMutation("postfx");
     malformedPostfxSpan.entities.postfx.find(({ index }) => index === postfxWithParameters.index).parameterTokenSpans[0] = "1:2";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedPostfxSpan)), /Malformed postfx parameter token span/, `${name} import rejects postfx spans detached from raw header span positions`);
     const variationItem = parsedModule.entities.item_kinds.find(({ meshVariations }) => meshVariations.length > 0);
@@ -2044,7 +2051,7 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
     const wireVariationItem = wire.entities.item_kinds.find(({ index }) => index === variationItem.index);
     assert.deepEqual(importedVariationItem.meshVariations.map(({ meshTokenSpan, modifierMaskTokenSpan }) => ({ meshTokenSpan, modifierMaskTokenSpan })), variationItem.meshVariations.map(({ meshTokenSpan, modifierMaskTokenSpan }) => ({ meshTokenSpan, modifierMaskTokenSpan })), `${name} item mesh-variation spans restore on dictionary import`);
     assert.equal(wireVariationItem.meshVariations[0].meshTokenSpan, `${variationItem.meshVariations[0].meshTokenSpan.startColumn}:${variationItem.meshVariations[0].meshTokenSpan.endColumn}`, `${name} mesh token span is compact on the wire`);
-    const malformedVariationSpan = structuredClone(wire);
+    const malformedVariationSpan = copyForMutation("item_kinds");
     malformedVariationSpan.entities.item_kinds.find(({ index }) => index === variationItem.index).meshVariations[0].meshTokenSpan = "1:2";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedVariationSpan)), /Malformed item mesh-variation token span/, `${name} import rejects variation spans detached from their raw header tokens`);
     for (const party of [wire.entities.parties[0], imported.entities.parties[0]]) {
@@ -2117,7 +2124,7 @@ test("Native and Big Diff ModuleDictionaries preserve source provenance through 
     }
     assert.equal(serializeModuleDictionary(imported), json, `${name} dictionary should round-trip deterministically`);
     assert.deepEqual(resolveModuleDictionaryProvenance(imported, "/entities/troops/0/id"), ["source:module-file:troops.txt"]);
-    const malformedSpan = structuredClone(wire);
+    const malformedSpan = copyForMutation("troops");
     malformedSpan.entities.troops[0].rawHeaderTokenSpans[0] = "1:1";
     assert.throws(() => importModuleDictionary(JSON.stringify(malformedSpan)), /Malformed compact token span/);
   }

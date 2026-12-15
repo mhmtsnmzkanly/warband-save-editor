@@ -16,6 +16,8 @@ Run `npm run build`, then open `dist/index.html` directly in a modern browser. T
 
 Requires Node.js 20 or newer.
 
+`npm test` runs test files serially. The dictionary suite can also be measured separately with `node --max-old-space-size=1408 --test --test-concurrency=1 tests/module.test.js`.
+
 ```sh
 npm install
 npx playwright install chromium firefox webkit

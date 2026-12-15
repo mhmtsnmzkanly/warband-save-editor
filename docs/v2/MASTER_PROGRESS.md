@@ -1,3 +1,5 @@
+**2026-12-15** Module suite passed 71/71 in 85.40 s, peak RSS 1,251,032 KiB with --max-old-space-size=1408. Native and Big Diff are parsed sequentially. Negative import cases duplicate only the mutated table and still validate the full JSON.
+
 **2026-12-15** Validation now checkpoints top-level record groups and WMMX collections. Phase changes are delivered even inside a reporting interval. Build and 30 serial core, profile and cooperative tests passed in 27.17 s.
 
 **2026-12-15** Worker module parsing now checkpoints tables, 16-row troop chunks and analysis stages. Cooperative and cache tests passed 5/5 in 2.09 s. Individual analysis functions and non-troop tables can still exceed the work budget.
