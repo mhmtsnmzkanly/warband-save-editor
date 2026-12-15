@@ -1,3 +1,4 @@
+import { observedBagEvidence } from "../items/observed.js";
 import { planBagAddition } from "../items/addition.js";
 import { translate } from "../../i18n.js";
 import { createPlayerResolver } from "../resolvers/player.js";
@@ -46,31 +47,46 @@ function action(id, title, description, parameters, plan, limitations = []) {
   return { id, title, description, parameters, capabilities: ["inventory.existing-record-edits"], profileRequirements: ["native", "player.identity", "table:item_kinds"], preconditions: ["verified player identity", "matching item table", "existing item record paths"], limitations, plan };
 }
 
+const additionParameters = [
+  { name: "itemIndex", type: "integer", required: true }, { name: "count", type: "integer", required: true },
+  { name: "modifier", type: "integer" }, { name: "slot", type: "integer" },
+];
+
+function planAddition({ params: input, context, editor, profileEvaluation }, copyObserved = false) {
+  const observed = copyObserved ? observedBagEvidence(editor.game, context.snapshot.module, editor.dirtyPaths) : null;
+  if (copyObserved && !observed) return { failures: [translate("add.blocked", input.locale)] };
+  const permission = copyObserved ? { warnings: [translate("add.observed", input.locale)] }
+    : inventoryAccess({ context, editor, profileEvaluation });
+  if (permission.failures) return permission;
+  const i = copyObserved ? 0 : playerIndex(context);
+  const itemIndex = slotNumber(input.itemIndex);
+  const definition = context.snapshot.module.entities.item_kinds?.[itemIndex];
+  if (!Number.isSafeInteger(itemIndex) || itemIndex < 0 || definition?.index !== itemIndex) return { failures: [translate("add.unknown", input.locale)] };
+  const example = observed?.get(itemIndex);
+  if (observed && (!example || slotNumber(input.modifier ?? 0) !== 0)) return { failures: [translate("add.unobserved", input.locale)] };
+  const troop = editor.game.troops[i];
+  const addition = planBagAddition(troop, definition, {
+    count: slotNumber(input.count), modifier: slotNumber(input.modifier ?? 0),
+    slot: input.slot == null || input.slot === "" ? null : slotNumber(input.slot),
+  });
+  if (addition.error) return { failures: [translate("add." + addition.error, input.locale, addition)] };
+  const changes = addition.targets.flatMap(index => Object.entries(addition.fields).flatMap(([key, value]) => {
+    const path = ["troops", i, "inventory", "inventory_items", index, key];
+    return editor.get(path) === value ? [] : [{ path, value }];
+  }));
+  return { targetEntityId: `troops:trp_player:inventory:${definition.id}`, changes, warnings: permission.warnings, details: { targets: addition.targets, example } };
+}
+
 export function registerInventoryActions(registry) {
   const params = [{ name: "sourceSlot", type: "integer", required: true }, { name: "targetSlot", type: "integer", required: true }];
   const specs = [
-    action("inventory.addItem", "Add item", "Place one record per item in verified empty bag slots.", [
-      { name: "itemIndex", type: "integer", required: true }, { name: "count", type: "integer", required: true },
-      { name: "modifier", type: "integer" }, { name: "slot", type: "integer" },
-    ], ({ params: input, context, editor, profileEvaluation }) => {
-      const permission = inventoryAccess({ context, editor, profileEvaluation, paths: [] });
-      if (permission.failures) return permission;
-      const i = playerIndex(context);
-      const itemIndex = slotNumber(input.itemIndex);
-      const definition = context.snapshot.module.entities.item_kinds?.[itemIndex];
-      if (!Number.isSafeInteger(itemIndex) || itemIndex < 0 || definition?.index !== itemIndex) return { failures: [translate("add.unknown", input.locale)] };
-      const troop = editor.game.troops[i];
-      const addition = planBagAddition(troop, definition, {
-        count: slotNumber(input.count), modifier: slotNumber(input.modifier ?? 0),
-        slot: input.slot == null || input.slot === "" ? null : slotNumber(input.slot),
-      });
-      if (addition.error) return { failures: [translate("add." + addition.error, input.locale, addition)] };
-      const changes = addition.targets.flatMap(index => Object.entries(addition.fields).flatMap(([key, value]) => {
-        const path = ["troops", i, "inventory", "inventory_items", index, key];
-        return editor.get(path) === value ? [] : [{ path, value }];
-      }));
-      return { targetEntityId: `troops:trp_player:inventory:${definition.id}`, changes, warnings: permission.warnings, details: { targets: addition.targets } };
-    }),
+    action("inventory.addItem", "Add item", "Place one record per item in verified empty bag slots.", additionParameters, planAddition),
+    {
+      id: "inventory.copyObserved", title: "Copy observed item", description: "Copy a plain merchandise record to an empty player bag slot.",
+      parameters: additionParameters, capabilities: [], profileRequirements: ["Diplomacy_4.litdum 1.7"],
+      limitations: ["Plain merchandise with matching saved examples only."],
+      plan: args => planAddition(args, true),
+    },
     action("inventory.moveItem", "Move inventory item", "Move an existing item record to a selected empty serialized slot.", params, ({ params: input, context, editor, profileEvaluation }) => {
       const i = playerIndex(context), source = slotNumber(input.sourceSlot), target = slotNumber(input.targetSlot);
       if (i === null || !Number.isInteger(source) || !Number.isInteger(target) || source < 0 || target < 0 || source >= 96 || target >= 96 || source === target) return { failures: ["Choose two different serialized inventory slots from 0 to 95."] };

@@ -238,3 +238,47 @@ test("inventory access does not require an occupied slot for the first addition"
   env.editor.undo();
   assert.ok(player(env).inventory.inventory_items.every(row => row.item_kind_id === -1));
 });
+
+test("Diplomacy bag copy requires exact item and troop signatures and a plain saved merchandise example", async () => {
+  const data = new Uint8Array(await readFile("tests/fixtures/sg00-big-diff-module.sav"));
+  const files = new Map();
+  for (const name of REQUIRED_MODULE_FILES) files.set(name, decodeModuleText(name, await readFile(join("big-diff-module", name))));
+  const mod = parseModule(files).module;
+  const game = parseSavedGame(data, mod).game;
+  const env = setup(game, mod);
+  const itemIndex = mod.entities.item_kinds.find(d => d.id === "itm_white_gambeson1").index;
+  const action = "inventory.copyObserved";
+  const params = { itemIndex, count: 2 };
+  const candidate = plan(env,action,params);
+  assert.equal(candidate.applicable,true,candidate.failures.join(" "));
+  assert.deepEqual(candidate.details.targets,[12,13]);
+  const {troop,slot} = candidate.details.example;
+  const example = game.troops[troop].inventory.inventory_items[slot];
+  const bag = game.troops[0].inventory.inventory_items;
+  const original = structuredClone(bag.slice(12,14));
+  const hp = example.hit_points;
+  example.hit_points++;
+  assert.equal(plan(env,action,params).applicable,false);
+  example.hit_points = hp;
+  for (const invalid of [{modifier:1},{slot:14},{itemIndex:1},{count:16}]) {
+    assert.equal(plan(env,action,{...params,...invalid}).applicable,false);
+  }
+  const definition = mod.entities.item_kinds[itemIndex];
+  const altered = {...mod, entities:{...mod.entities,item_kinds:mod.entities.item_kinds.with(itemIndex,{...definition,id:"itm_wrong"})}};
+  assert.equal(plan(setup(game,altered),action,params).applicable,false);
+  const name = game.header.player_name.value;
+  game.header.player_name.value = "Other";
+  assert.equal(plan(env,action,params).applicable,false);
+  game.header.player_name.value = name;
+  execute(env,action,params);
+  for (const target of [12,13]) assert.deepEqual(bag[target],example);
+  const after = serializeSavedGame(game,mod);
+  env.editor.undo();
+  assert.deepEqual(serializeSavedGame(game,mod),data);
+  env.editor.redo();
+  assert.deepEqual(serializeSavedGame(game,mod),after);
+  const reopened = parseSavedGame(after,mod).game;
+  for (const target of [12,13]) assert.deepEqual(reopened.troops[0].inventory.inventory_items[target],example);
+  reopened.troops[0].inventory.inventory_items.splice(12,2,...original);
+  assert.deepEqual(serializeSavedGame(reopened,mod),data);
+});

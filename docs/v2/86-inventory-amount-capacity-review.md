@@ -13,3 +13,9 @@ The new inventory.addItem action supersedes the earlier registration decision fo
 The Native fixture test checks unmodified troop inventory examples across categories. Eligible records have zero in the unknown byte. Plain shields and horses match the table hit points. Other supported types have zero stored hit points. Modified shields and horses can differ, so their creation is blocked. Empty records can retain old modifiers and hit points. The editor resets both using the selected definition and leaves the unknown byte untouched. Nonzero unknown bytes disqualify an empty slot.
 
 Food, ammunition and remaining uses still need controlled engine saves. Count creates independent records. It never sets stack amounts. Obtain before and after saves for buying one full item, consuming one unit, a partial refill and moving the item between slots. Record the displayed quantity at each step. Repeat with a modified shield and a horse to establish durability adjustments. Test additional capacity by filling the bag at two Inventory Management levels.
+
+### Diplomacy_4.litdum 1.7 — sınırlı eşya ekleme
+
+Big Diff örneğinde 1174/0 başlık, Michael (28), parti 0 ve ilk yığındaki tek oyuncu ile 96 gözlü çanta tutarlı. İlk 30 gözün 15'i boş. `observed.js` sıralı 1035 eşyanın kimlik, bayrak, değiştirici maskesi ve dayanıklılığını, 1079 birliğin kimlik ve bayraklarını, 251 partinin kimliklerini SHA-256 ile eşler. Bu denetim kayıt kökenini veya betik eşdeğerliğini kanıtlamaz.
+
+Yalnızca ticari (header_items.py, itp_merchandise 0x10000), sade ve başka bir birlik kaydında aynı alanlarla bulunan uygun örnekler kullanılabilir. Çelişen örnekler elenir. Düzenlenmiş satırlar kaynak olamaz. Testte moda özgü itm_white_gambeson1 (292) 12 ve 13'e eklenir. Yeniden açılan dosyada bu iki gözü eski haline döndürmek özgün baytları verir. Native yetkileri açılmaz. Oyun içi sonuç bilinmiyor.
