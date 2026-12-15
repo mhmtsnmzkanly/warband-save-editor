@@ -1,6 +1,6 @@
 import { createCharacterResolver } from "../resolvers/characters.js";
 import { createKingdomResolver } from "../resolvers/kingdoms.js";
-import { CAPABILITY_STATUSES } from "../profiles/capabilities.js";
+import { allowsIndependentFields, CAPABILITY_STATUSES } from "../profiles/capabilities.js";
 import { findModuleIndex, unwrapStoredValue } from "../resolvers/references.js";
 import { encodeText } from "../../binary.js";
 
@@ -40,7 +40,7 @@ export function evaluateCharacterEditEligibility({ target, field, context, edito
   const module = context?.snapshot?.module;
   const compatibility = evaluation?.compatibility;
   if (!context?.active || !editor || !context.matchesGame?.(editor.game)) failures.push("The active resolver context does not reference this editor session.");
-  if (evaluation?.profile?.id !== "native" || !compatibility || ["MISMATCH", "UNKNOWN"].includes(compatibility.state)) failures.push(`Native character editing is unavailable for ${compatibility?.state ?? "UNKNOWN"} profile compatibility.`);
+  if (evaluation?.profile?.id !== "native" || !compatibility || !allowsIndependentFields(compatibility)) failures.push(`Native character editing is unavailable for ${compatibility?.state ?? "UNKNOWN"} profile compatibility.`);
   if (index < 0 || index >= (module?.entities?.troops?.length ?? 0)) failures.push("The target does not resolve to a troop in the active module.");
   if (index >= 0) {
     const symbol = module?.entities?.troops?.[index]?.id;
@@ -164,7 +164,7 @@ export function registerNobilityKingdomActions(registry) {
       const failures = [];
       const compatibility = evaluation?.compatibility;
       if (!context?.active || !editor || !context.matchesGame?.(editor.game)) failures.push("The active resolver context does not reference this editor session.");
-      if (evaluation?.profile?.id !== "native" || !compatibility || ["MISMATCH", "UNKNOWN"].includes(compatibility.state)) failures.push(`Native kingdom name editing is unavailable for ${compatibility?.state ?? "UNKNOWN"} profile compatibility.`);
+      if (evaluation?.profile?.id !== "native" || !compatibility || !allowsIndependentFields(compatibility)) failures.push(`Native kingdom name editing is unavailable for ${compatibility?.state ?? "UNKNOWN"} profile compatibility.`);
       const faction = typeof input.params.faction === "string" ? findModuleIndex(context?.snapshot?.module, "factions", input.params.faction) : Number(input.params.faction?.index ?? input.params.faction);
       const kingdoms = context?.active ? createKingdomResolver(context) : null;
       const identity = kingdoms?.classifyFaction(faction);

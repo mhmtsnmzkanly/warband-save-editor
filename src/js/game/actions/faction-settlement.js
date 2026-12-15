@@ -1,6 +1,6 @@
 import { findModuleIndex } from "../resolvers/references.js";
 import { createRelationshipResolver } from "../resolvers/relationships.js";
-import { CAPABILITY_STATUSES } from "../profiles/capabilities.js";
+import { allowsIndependentFields, CAPABILITY_STATUSES } from "../profiles/capabilities.js";
 
 const I64_MIN = -(1n << 63n), I64_MAX = (1n << 63n) - 1n;
 const FACTION_RAW_MIN = -1, FACTION_RAW_MAX = 1;
@@ -37,7 +37,7 @@ function parseInteger(value, label) {
 function nativeGate(profileEvaluation, table) {
   if (profileEvaluation?.profile?.id !== "native") return "Native relationship actions require an evaluated Native profile.";
   const state = profileEvaluation.compatibility?.state;
-  if (state === "MISMATCH" || state === "UNKNOWN") return `Native relationship actions are disabled for ${state} profile compatibility.`;
+  if (!allowsIndependentFields(profileEvaluation.compatibility)) return `Native relationship actions are disabled for ${state} profile compatibility.`;
   if (!profileEvaluation.compatibility?.matchedDependencies?.includes(`table:${table}`)) return `Required ${table} table fingerprint did not match the Native reference.`;
   return null;
 }

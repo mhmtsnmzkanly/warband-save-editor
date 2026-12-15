@@ -1,3 +1,4 @@
+import { allowsIndependentFields } from "../profiles/capabilities.js";
 import { RESOLUTION_STATUS, getResolverSnapshot, resolveIndexedReference, resolveSlotFromProfile, unwrapStoredValue } from "./references.js";
 
 const { RESOLVED, CONDITIONAL, UNAVAILABLE, INVALID_REFERENCE, UNKNOWN } = RESOLUTION_STATUS;
@@ -13,7 +14,7 @@ export function createPartyResolver(context) {
     const snapshot = getResolverSnapshot(context);
     if (!snapshot) return { snapshot: null, status: UNAVAILABLE, reason: "Resolver context is unavailable or replaced." };
     const evaluation = snapshot.profileEvaluation;
-    if (evaluation?.profile?.id !== "native" || ["MISMATCH", "UNKNOWN"].includes(evaluation.compatibility?.state)) return { snapshot, status: UNAVAILABLE, reason: "Native party semantics require a compatible Native profile." };
+    if (evaluation?.profile?.id !== "native" || !allowsIndependentFields(evaluation.compatibility)) return { snapshot, status: UNAVAILABLE, reason: "Native party semantics require a compatible Native profile." };
     for (const dependency of ["table:parties", "table:troops"]) if (!evaluation.compatibility.matchedDependencies?.includes(dependency)) return { snapshot, status: UNAVAILABLE, reason: `Required party evidence '${dependency}' did not match.` };
     return { snapshot, status: statusFor(snapshot) };
   }

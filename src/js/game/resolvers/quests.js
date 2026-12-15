@@ -1,5 +1,5 @@
 import { getResolverSnapshot, unwrapStoredValue } from "./references.js";
-import { CAPABILITY_STATUSES } from "../profiles/capabilities.js";
+import { allowsIndependentFields, CAPABILITY_STATUSES } from "../profiles/capabilities.js";
 
 const UNAVAILABLE = "UNAVAILABLE";
 export function createQuestResolver(context) {
@@ -7,7 +7,7 @@ export function createQuestResolver(context) {
     const snapshot = getResolverSnapshot(context);
     if (!snapshot) return { status: UNAVAILABLE, value: [], issues: ["Resolver context is unavailable or was replaced by another save."] };
     const evaluation = snapshot.profileEvaluation;
-    if (evaluation?.profile?.id !== "native" || ["MISMATCH", "UNKNOWN"].includes(evaluation.compatibility?.state)) return { status: UNAVAILABLE, value: [], issues: ["Native quest interpretation is disabled for this profile."] };
+    if (evaluation?.profile?.id !== "native" || !allowsIndependentFields(evaluation.compatibility)) return { status: UNAVAILABLE, value: [], issues: ["Native quest interpretation is disabled for this profile."] };
     const capability = evaluation.capabilities?.get("quests.candidate-reading");
     if (!capability?.enabled || ![CAPABILITY_STATUSES.CONDITIONALLY_READABLE, CAPABILITY_STATUSES.READABLE].includes(capability.status)) return { status: UNAVAILABLE, value: [], issues: [capability?.reason ?? "Quest candidate reading is unavailable."] };
     for (const dependency of ["table:troops"]) if (!evaluation.compatibility.matchedDependencies?.includes(dependency)) return { status: UNAVAILABLE, value: [], issues: [`Required profile evidence '${dependency}' did not match.`] };

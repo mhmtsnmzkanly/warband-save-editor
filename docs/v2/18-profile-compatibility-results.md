@@ -22,3 +22,9 @@ Fingerprint is implemented synchronously with `TextEncoder` and SHA-256 integer 
 Profile evaluation runs after the current parse succeeds and emits `profile:evaluated` for opt-in extensions. It does not change parser success, save bytes, read-only fallback, existing category screens or edit/export gates. On `MISMATCH` or `UNKNOWN`, all Native capabilities are disabled. On `PARTIAL_MATCH`, only capability entries whose declared direct identity/table dependencies are present and whose evidence status permits reading or verified field editing can be enabled; unresolved mechanics remain disabled.
 
 Future Resolver work may consume `compatibility.matchedDependencies`, but must still perform per-record bounds, sentinel, optional-record, namespace, and BigInt checks. It must not infer game mechanic equivalence from table hashes. Required next evidence includes positive/negative game-version/module variants and campaign fixtures for player kingdom/fiefs, married player, item stacks/capacity, and enterprise states. This document does not begin that Resolver work.
+
+## 2026-12-15 · Tek eşya kimliği deneyi
+
+Native kaydında eşya sayısını koruyup yalnız bir kimliği değiştirdik. Değişiklikten önce 57 yeteneğin tamamı kapanıyordu. Bağımlılık denetiminden sonra 41 yetenek etkin kaldı. Genel MISMATCH uyarısı görünür. Eşya tablosuna bağlı envanter değişiklikleri ve işletme eşleştirmeleri kapalı kalır. Oyuncu ve ana parti bağı, asker ve parti tabloları, kayıt yapısı, sürümler ve altın alanı doğrulanır. İkinci bir belirleyici uyuşmazlık istisnayı kaldırır.
+
+Chromium testinde 280 → 450 değişikliğinde yalnızca bir bayt değişti. Ayrı bir test önizleme, geri alma, yineleme, yeniden açma ve eksik alanları denetledi. Oyun içinde denenmedi.

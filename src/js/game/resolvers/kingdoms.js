@@ -1,3 +1,4 @@
+import { allowsIndependentFields } from "../profiles/capabilities.js";
 import { createCharacterResolver } from "./characters.js";
 import { createPlayerResolver } from "./player.js";
 import { createRelationshipResolver } from "./relationships.js";
@@ -22,7 +23,7 @@ function profileGate(snapshot, dependencies = ["table:factions"]) {
   if (!snapshot) return { ok: false, status: UNAVAILABLE, reason: "Resolver context is unavailable or was replaced." };
   if (evaluation?.profile?.id !== "native") return { ok: false, status: UNAVAILABLE, reason: "Kingdom semantics require an evaluated Native profile." };
   const compatibility = evaluation.compatibility?.state;
-  if (compatibility === "MISMATCH" || compatibility === "UNKNOWN") return { ok: false, status: UNAVAILABLE, reason: `Native kingdom semantics are disabled for ${compatibility} profile compatibility.` };
+  if (!allowsIndependentFields(evaluation.compatibility)) return { ok: false, status: UNAVAILABLE, reason: `Native kingdom semantics are disabled for ${compatibility} profile compatibility.` };
   for (const dependency of dependencies) if (!evaluation.compatibility?.matchedDependencies?.includes(dependency)) {
     return { ok: false, status: UNAVAILABLE, reason: `Required profile evidence '${dependency}' did not match.` };
   }

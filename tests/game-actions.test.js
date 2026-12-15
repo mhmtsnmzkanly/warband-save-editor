@@ -167,3 +167,35 @@ test("Executor separates observer failures after commit and EditorSession rolls 
   assert.equal(editor.revision, 0);
 });
 
+
+test("one changed item ID keeps independent Native actions but blocks item mappings", () => {
+  const items = [...module.entities.item_kinds];
+  items[1] = { ...items[1], id: "itm_changed_fixture" };
+  const altered = { ...module, entities: { ...module.entities, item_kinds: items } };
+  const env = setup(clone(originalGame), altered);
+  const { compatibility, capabilities } = env.evaluation;
+  console.log("item-only compatibility", capabilities.size, [...capabilities.values()].filter(c => c.enabled).length);
+  assert.equal(compatibility.state, "MISMATCH");
+  assert.ok(compatibility.mismatched.some(entry => entry.table === "item_kinds"));
+  assert.equal(capabilities.get("inventory.existing-record-edits").enabled, false);
+  assert.equal(capabilities.get("enterprises.candidate-reading").enabled, false);
+  assert.equal(capabilities.get("player.gold").enabled, true);
+  const preview = plan(env, "player.setGold", { value: 450 });
+  assert.equal(preview.applicable, true, preview.failures.join(" "));
+  assert.ok(preview.warnings.some(text => /item/i.test(text)));
+  assert.equal(execute(env, "player.setGold", { value: 450 }).applied, true);
+  assert.deepEqual(env.editor.dirtyPaths, ["troops.0.inventory.gold"]);
+  assert.equal(env.editor.undo(), true);
+  assert.equal(env.game.troops[0].inventory.gold, 280);
+  assert.equal(env.editor.redo(), true);
+  const output = serializeSavedGame(env.game, altered);
+  const reopened = verifySaveRoundTrip(output, altered);
+  assert.equal(reopened.equal, true);
+  assert.equal(reopened.parsed.game.troops[0].inventory.gold, 450);
+  const invalid = clone(originalGame);
+  invalid.parties.items[0].stacks = [];
+  assert.equal(plan(setup(invalid, altered), "player.setGold", { value: 450 }).applicable, false);
+  const noGold = clone(originalGame);
+  delete noGold.troops[0].inventory.gold;
+  assert.equal(plan(setup(noGold, altered), "player.setGold", { value: 450 }).applicable, false);
+});

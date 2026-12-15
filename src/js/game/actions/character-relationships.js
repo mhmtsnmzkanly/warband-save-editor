@@ -2,7 +2,7 @@ import { findModuleIndex } from "../resolvers/references.js";
 import { createCharacterResolver } from "../resolvers/characters.js";
 import { createPlayerResolver } from "../resolvers/player.js";
 import { createRelationshipResolver } from "../resolvers/relationships.js";
-import { CAPABILITY_STATUSES } from "../profiles/capabilities.js";
+import { allowsIndependentFields, CAPABILITY_STATUSES } from "../profiles/capabilities.js";
 
 const MIN_RELATION = -100n;
 const MAX_RELATION = 100n;
@@ -32,7 +32,7 @@ function getModuleIndex(module, input) {
 function profileGate(evaluation) {
   const compatibility = evaluation?.compatibility;
   if (evaluation?.profile?.id !== "native" || !compatibility) return "Native character relationship editing requires an evaluated Native profile.";
-  if (["MISMATCH", "UNKNOWN"].includes(compatibility.state)) return `Native character relationship editing is disabled for ${compatibility.state} profile compatibility.`;
+  if (!allowsIndependentFields(compatibility)) return `Native character relationship editing is disabled for ${compatibility.state} profile compatibility.`;
   if (!compatibility.matchedDependencies?.includes("table:troops")) return "The Native troop ID sequence fingerprint did not match.";
   const capability = evaluation.capabilities?.get("relationships.character-pair-write");
   if (!capability?.enabled || capability.status !== CAPABILITY_STATUSES.EDIT_PIPELINE_VERIFIED

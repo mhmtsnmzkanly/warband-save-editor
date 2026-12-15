@@ -1511,3 +1511,42 @@ test("real worker progress can be cancelled without replacing the active Native 
     await page.locator(".stat-summary").filter({ hasText: "Gold" }).getByText("1,280", { exact: true }).waitFor();
   } finally { await browser.close(); }
 });
+
+test("one changed item ID warns without blocking verified Native gold edits", async () => {
+  const browser = await chromium.launch(chromiumLaunchOptions());
+  try {
+    const page = await browser.newPage({ offline: true });
+    const files = [];
+    for (const name of REQUIRED_MODULE_FILES) {
+      const buffer = await readFile(resolve(nativeModuleDir, name));
+      if (name === "item_kinds1.txt") {
+        const offset = buffer.indexOf("itm_no_item");
+        assert.ok(offset >= 0);
+        buffer.write("itm_changed", offset);
+      }
+      files.push({ name, mimeType: "text/plain", buffer });
+    }
+    await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+    await page.locator("#module-files-manual").setInputFiles(files);
+    await page.locator(".statusbar").getByText(/Module ready/).waitFor();
+    await page.locator("#save-file").setInputFiles(nativeSavePath);
+    await page.locator("#add-save-entry").click();
+    await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+    await page.locator('[data-on-click="playerCharacter"]').click();
+    assert.match(await page.locator(".player-management").innerText(), /MISMATCH.*Item IDs differ/);
+    const form = page.locator('form[data-on-submit="playerSubmitGold"]');
+    await form.locator("input[name=value]").fill("450");
+    await form.getByRole("button", { name: "Set" }).click();
+    await page.locator(".stat-summary").filter({ hasText: "Gold" }).getByText("450", { exact: true }).waitFor();
+    const download = page.waitForEvent("download");
+    await page.locator("#export-save").click();
+    const output = await readFile(await (await download).path());
+    const before = await readFile(nativeSavePath);
+    assert.equal(output.length, before.length);
+    const changed = [];
+    for (let i = 0; i < output.length; i++) if (output[i] !== before[i]) changed.push(i);
+    assert.equal(changed.length, 1);
+    assert.equal(before.readUInt32LE(changed[0]), 280);
+    assert.equal(output.readUInt32LE(changed[0]), 450);
+  } finally { await browser.close(); }
+});

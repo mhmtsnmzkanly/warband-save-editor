@@ -1,4 +1,4 @@
-import { CAPABILITY_STATUSES } from "../profiles/capabilities.js";
+import { allowsIndependentFields, CAPABILITY_STATUSES } from "../profiles/capabilities.js";
 import { findModuleIndex, unwrapStoredValue } from "../resolvers/references.js";
 
 const INT32_MAX = 2147483647;
@@ -20,7 +20,7 @@ export function evaluatePartyStackWriteEligibility({ party, stack, field = "num_
   const partyIndex = Number(party?.index ?? party);
   const stackIndex = Number(stack?.index ?? stack);
   if (!context?.active || !editor || !context.matchesGame?.(editor.game)) failures.push("The active resolver context does not reference this editor session.");
-  if (evaluation?.profile?.id !== "native" || !compatibility || ["MISMATCH", "UNKNOWN"].includes(compatibility.state)) failures.push(`Native party stack editing is unavailable for ${compatibility?.state ?? "UNKNOWN"} compatibility.`);
+  if (evaluation?.profile?.id !== "native" || !compatibility || !allowsIndependentFields(compatibility)) failures.push(`Native party stack editing is unavailable for ${compatibility?.state ?? "UNKNOWN"} compatibility.`);
   for (const dependency of ["table:parties", "table:troops"]) if (!compatibility?.matchedDependencies?.includes(dependency)) failures.push(`The Native ${dependency.slice(6)} table fingerprint did not match.`);
   const capability = evaluation?.capabilities?.get(STACK_WRITE_CAPABILITY);
   const definition = evaluation?.profile?.capabilities?.find((entry) => entry.id === STACK_WRITE_CAPABILITY);

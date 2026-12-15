@@ -1,3 +1,4 @@
+import { allowsIndependentFields } from "../profiles/capabilities.js";
 import { RESOLUTION_STATUS, getResolverSnapshot, resolveIndexedReference, resolveSlotFromProfile, resolveSymbolicReference, unwrapStoredValue } from "./references.js";
 import { createPlayerResolver } from "./player.js";
 
@@ -22,7 +23,7 @@ const sourceStatus = (snapshot, status = RESOLVED) => status === RESOLVED && sna
 function profileReady(snapshot) {
   const evaluation = snapshot?.profileEvaluation;
   if (!evaluation || evaluation.profile?.id !== "native") return { ok: false, reason: "Native profile evaluation is unavailable." };
-  if (["MISMATCH", "UNKNOWN"].includes(evaluation.compatibility?.state)) return { ok: false, reason: `Native semantics are disabled for ${evaluation.compatibility.state} profile compatibility.` };
+  if (!allowsIndependentFields(evaluation.compatibility)) return { ok: false, reason: `Native semantics are disabled for ${evaluation.compatibility.state} profile compatibility.` };
   for (const dependency of ["table:troops", "table:factions", "table:parties"]) {
     if (!evaluation.compatibility?.matchedDependencies?.includes(dependency)) return { ok: false, reason: `Required profile evidence '${dependency}' did not match.` };
   }

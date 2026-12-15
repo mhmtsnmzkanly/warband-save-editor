@@ -20,8 +20,22 @@ export function normalizeCapabilities(definitions = []) {
   }));
 }
 
+// Only the item index differs. Other decisive mismatches, incomplete player
+// identity or different table lengths still block Native semantic actions.
+export function allowsIndependentFields(compatibility) {
+  if (["MATCHED_REFERENCE", "PARTIAL_MATCH"].includes(compatibility?.state)) return true;
+  if (compatibility?.state !== "MISMATCH") return false;
+  const conflicts = compatibility.mismatched?.filter(item => !["module-name", "wmmx"].includes(item.kind));
+  if (conflicts?.length !== 1) return false;
+  const [item] = conflicts;
+  if (item.kind !== "table" || item.table !== "item_kinds" || !item.expectedCount || item.actualCount !== item.expectedCount) return false;
+  return ["table:troops", "table:parties", "structure:troops", "structure:item_kinds",
+    "symbol:troops:trp_player", "symbol:parties:p_main_party", "structure:player-main-party",
+    "version:game", "version:module"].every(key => compatibility.matchedDependencies?.includes(key));
+}
+
 export function resolveCapabilities(profile, compatibility) {
-  const compatible = compatibility.state !== "MISMATCH" && compatibility.state !== "UNKNOWN";
+  const compatible = allowsIndependentFields(compatibility);
   return new Map(profile.capabilities.map((capability) => {
     const dependenciesMatch = capability.dependencies.every((dependency) => compatibility.matchedDependencies.includes(dependency));
     const readyStatus = [CAPABILITY_STATUSES.READABLE, CAPABILITY_STATUSES.CONDITIONALLY_READABLE, CAPABILITY_STATUSES.EDIT_PIPELINE_VERIFIED].includes(capability.status);

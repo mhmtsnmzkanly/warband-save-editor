@@ -1,6 +1,6 @@
 import { findModuleIndex, unwrapStoredValue } from "../resolvers/references.js";
 import { createPlayerResolver } from "../resolvers/player.js";
-import { CAPABILITY_STATUSES } from "../profiles/capabilities.js";
+import { allowsIndependentFields, CAPABILITY_STATUSES } from "../profiles/capabilities.js";
 
 const ATTRIBUTE_FIELDS = Object.freeze({ strength: "strength", agility: "agility", intelligence: "intelligence", charisma: "charisma" });
 const INT32 = Object.freeze({ min: -2147483648, max: 2147483647 });
@@ -31,7 +31,7 @@ function bigInteger(input, label) {
 }
 function writeGate({ profileEvaluation, context, editor, capabilityId, paths, targetSymbol = null }) {
   const profile = profileEvaluation?.profile, compatibility = profileEvaluation?.compatibility;
-  if (profile?.id !== "native" || !compatibility || ["MISMATCH", "UNKNOWN"].includes(compatibility.state)) return { failures: [`Native character actions are disabled because profile compatibility is ${compatibility?.state ?? "UNKNOWN"}.`] };
+  if (profile?.id !== "native" || !compatibility || !allowsIndependentFields(compatibility)) return { failures: [`Native character actions are disabled because profile compatibility is ${compatibility?.state ?? "UNKNOWN"}.`] };
   if (!context.matchesGame?.(editor.game)) return { failures: ["The active resolver context does not reference this editor session."] };
   const cap = profileEvaluation.capabilities?.get(capabilityId);
   const definition = profile.capabilities?.find((entry) => entry.id === capabilityId);
@@ -46,7 +46,7 @@ function writeGate({ profileEvaluation, context, editor, capabilityId, paths, ta
     if (!matched.has(`table:${namespace}`)) return { failures: [`Required ${namespace} ID fingerprint did not match.`] };
   }
   for (const path of paths) if (editor.get(path) === undefined || !editor.schemaAt(path)) return { failures: [`Required save path '${path.join(".")}' is unavailable or has no schema.`] };
-  return { identity, warnings: compatibility.state === "PARTIAL_MATCH" ? [...(compatibility.warnings ?? []), "Conditional Native field edit: save/module provenance is not fully confirmed."] : [] };
+  return { identity, warnings: compatibility.state !== "MATCHED_REFERENCE" ? [...(compatibility.warnings ?? []), "Conditional Native field edit: save/module provenance is not fully confirmed."] : [] };
 }
 
 function playerIndex(context) {
@@ -69,7 +69,7 @@ function bigChange(current, operation, amount, config, name) {
   return next;
 }
 function scalarPlan(actionId, group, operation, params, { context, editor, profileEvaluation }) {
-  if (profileEvaluation?.profile?.id !== "native" || ["MISMATCH", "UNKNOWN"].includes(profileEvaluation?.compatibility?.state)) return { failures: [`Native character actions are disabled because profile compatibility is ${profileEvaluation?.compatibility?.state ?? "UNKNOWN"}.`] };
+  if (profileEvaluation?.profile?.id !== "native" || !allowsIndependentFields(profileEvaluation?.compatibility)) return { failures: [`Native character actions are disabled because profile compatibility is ${profileEvaluation?.compatibility?.state ?? "UNKNOWN"}.`] };
   const index = playerIndex(context); if (index === null) return { failures: ["Player identity is not resolved."] };
   const config = NUMBER_FIELDS[group];
   let path, value, capabilityId = config?.capability, symbol = null;

@@ -1,3 +1,4 @@
+import { allowsIndependentFields } from "./game/profiles/capabilities.js";
 import { createStore, mount } from "lime-csr-js";
 import { parseSaveHeader, validateSaveFileSize } from "./save.js";
 import { decodeModuleText, readModuleDirectory, REQUIRED_MODULE_FILES, selectModuleFiles } from "./module.js";
@@ -1837,7 +1838,7 @@ function updateCharacterManagementActionControls() {
 function updateKingdomNameControls() {
   const row = store.get("selectedKingdomRow");
   const cap = activeProfileEvaluation?.capabilities?.get("kingdom.name");
-  const enabled = Boolean(row && row.kingdomFamily && cap?.enabled && !["MISMATCH", "UNKNOWN"].includes(activeProfileEvaluation?.compatibility?.state));
+  const enabled = Boolean(row && row.kingdomFamily && cap?.enabled && allowsIndependentFields(activeProfileEvaluation?.compatibility));
   for (const control of document.querySelectorAll("[data-kingdom-name-control]")) control.disabled = !enabled;
 }
 
@@ -2252,7 +2253,7 @@ function updateRelationshipActionControls() {
 }
 function updateBulkControls() {
   const compatibility = activeProfileEvaluation?.compatibility?.state;
-  const enabled = Boolean(editorSession && activeProfileEvaluation?.profile?.id === "native" && !["MISMATCH", "UNKNOWN"].includes(compatibility));
+  const enabled = Boolean(editorSession && activeProfileEvaluation?.profile?.id === "native" && allowsIndependentFields(activeProfileEvaluation?.compatibility));
   for (const control of document.querySelectorAll("[data-bulk-control]")) {
     control.disabled = !enabled;
     control.title = enabled ? "Uses registered single-target actions and one all-or-nothing preview." : `Bulk semantic edits are unavailable for ${compatibility ?? "unknown"} profile compatibility or a read-only save.`;

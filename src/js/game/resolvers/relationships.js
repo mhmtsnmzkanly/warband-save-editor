@@ -1,3 +1,4 @@
+import { allowsIndependentFields } from "../profiles/capabilities.js";
 import { RESOLUTION_STATUS, getResolverSnapshot, resolveGlobalVariable, resolveIndexedReference, resolveSlotFromProfile, resolveSymbolicReference, unwrapStoredValue } from "./references.js";
 import { createCharacterResolver } from "./characters.js";
 import { createPlayerResolver } from "./player.js";
@@ -12,7 +13,7 @@ function profileGate(snapshot) {
   const evaluation = snapshot?.profileEvaluation;
   if (evaluation?.profile?.id !== "native") return { ok: false, reason: "Native profile evaluation is unavailable." };
   const state = evaluation.compatibility?.state;
-  if (state === "MISMATCH" || state === "UNKNOWN") return { ok: false, reason: `Native relationship semantics are disabled for ${state} compatibility.` };
+  if (!allowsIndependentFields(evaluation.compatibility)) return { ok: false, reason: `Native relationship semantics are disabled for ${state} compatibility.` };
   for (const dependency of ["table:troops", "table:factions"]) if (!evaluation.compatibility?.matchedDependencies?.includes(dependency)) return { ok: false, reason: `Required profile evidence '${dependency}' did not match.` };
   return { ok: true, conditional: state !== "MATCHED_REFERENCE" };
 }

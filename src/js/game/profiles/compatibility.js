@@ -64,6 +64,7 @@ export function evaluateProfileCompatibility(profile, { game, module, metadata =
       const ids = rows.map((row) => row.id);
       const hash = fingerprintIds(ids);
       const equal = ids.length === reference.count && hash === reference.sha256;
+      if (!equal && table === "item_kinds") warnings.push("Item IDs differ from the Native reference. Item-dependent operations are unavailable.");
       add(equal, { kind: "table", table, expectedCount: reference.count, actualCount: ids.length, expectedFingerprint: reference.sha256, actualFingerprint: hash }, `table:${table}`);
     }
 
@@ -85,6 +86,8 @@ export function evaluateProfileCompatibility(profile, { game, module, metadata =
     const mainPartyIndex = symbolIndex(module, "parties", profile.identities.parties.mainParty.id);
     const playerRecord = recordsFor(game, "troops")?.[playerIndex];
     const partyRecord = recordsFor(game, "parties")?.[mainPartyIndex];
+    const gold = playerRecord?.inventory?.gold;
+    if (Number.isInteger(gold) && gold >= 0 && gold <= 0xffffffff) matchedDependencies.push("structure:player-gold");
     const playerStackFound = partyRecord?.stacks?.some((stack) => stack.troop_id === playerIndex || stack.troop_id?.value === playerIndex);
     add(Boolean(playerRecord) && Boolean(partyRecord) && playerStackFound,
       { kind: "save-structure", path: "player/main-party", playerIndex, partyIndex: mainPartyIndex, playerRecord: Boolean(playerRecord), partyRecord: Boolean(partyRecord), playerStackFound: Boolean(playerStackFound) }, "structure:player-main-party");

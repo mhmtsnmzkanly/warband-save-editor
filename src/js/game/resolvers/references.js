@@ -1,3 +1,4 @@
+import { allowsIndependentFields } from "../profiles/capabilities.js";
 const NAMESPACE = Object.freeze({
   troops: { moduleKey: "troops", save: (game) => game?.troops },
   parties: { moduleKey: "parties", save: (game) => game?.parties?.items },
@@ -89,7 +90,7 @@ export function resolveSlotFromProfile(context, entity, entityNamespace, slotNam
   const snapshot = getResolverSnapshot(context);
   if (!snapshot) return { status: RESOLUTION_STATUS.UNAVAILABLE, value: undefined, reason: "Resolver context is unavailable or has been replaced." };
   if (!snapshot.profileEvaluation || snapshot.profileEvaluation.profile?.id !== "native") return { status: RESOLUTION_STATUS.UNAVAILABLE, value: undefined, reason: "Native slot semantics require an evaluated Native profile." };
-  if (["MISMATCH", "UNKNOWN"].includes(snapshot.profileEvaluation.compatibility?.state)) return { status: RESOLUTION_STATUS.UNAVAILABLE, value: undefined, reason: `Native slot semantics are disabled for ${snapshot.profileEvaluation.compatibility.state} compatibility.` };
+  if (!allowsIndependentFields(snapshot.profileEvaluation.compatibility)) return { status: RESOLUTION_STATUS.UNAVAILABLE, value: undefined, reason: `Native slot semantics are disabled for ${snapshot.profileEvaluation.compatibility.state} compatibility.` };
   const capability = capabilityId ? snapshot.profileEvaluation.capabilities?.get(capabilityId) : null;
   if (!capabilityId || !capability?.enabled) return { status: RESOLUTION_STATUS.UNAVAILABLE, value: undefined, reason: capability?.reason ?? "A matching enabled capability is required to interpret a Native slot." };
   const slot = snapshot.profileEvaluation.profile.slots?.[entityNamespace]?.[slotName];

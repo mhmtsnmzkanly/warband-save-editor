@@ -2,7 +2,7 @@ import { findModuleIndex } from "../resolvers/references.js";
 import { createCharacterResolver } from "../resolvers/characters.js";
 import { createPlayerResolver } from "../resolvers/player.js";
 import { createRelationshipResolver } from "../resolvers/relationships.js";
-import { CAPABILITY_STATUSES } from "../profiles/capabilities.js";
+import { allowsIndependentFields, CAPABILITY_STATUSES } from "../profiles/capabilities.js";
 
 const MIN_BASE = -100n;
 const MAX_BASE = 100n;
@@ -24,7 +24,7 @@ function parseInteger(value, label) {
 function compatibilityGate(profileEvaluation) {
   const compatibility = profileEvaluation?.compatibility;
   if (profileEvaluation?.profile?.id !== "native" || !compatibility) return "Native relationship editing requires an evaluated Native profile.";
-  if (["MISMATCH", "UNKNOWN"].includes(compatibility.state)) return `Native relationship editing is disabled for ${compatibility.state} profile compatibility.`;
+  if (!allowsIndependentFields(compatibility)) return `Native relationship editing is disabled for ${compatibility.state} profile compatibility.`;
   for (const dependency of ["table:troops", "symbol:troops:trp_player"]) {
     if (!compatibility.matchedDependencies?.includes(dependency)) return `Required profile evidence '${dependency}' did not match.`;
   }

@@ -1,3 +1,4 @@
+import { allowsIndependentFields } from "../profiles/capabilities.js";
 import { gameEnums } from "../../enums.js";
 import { RESOLUTION_STATUS, findModuleIndex, getResolverSnapshot, resolveGlobalVariable, resolveIndexedReference, resolveSlotFromProfile, resolveSymbolicReference, unwrapStoredValue } from "./references.js";
 
@@ -11,7 +12,7 @@ function nativeIdentityReady(snapshot) {
   const identityLinkMismatch = evaluation.compatibility?.state === "MISMATCH"
     && mismatchEvidence.some((item) => item.kind === "save-structure" && item.path === "player/main-party")
     && mismatchEvidence.every((item) => (item.kind === "save-structure" && item.path === "player/main-party") || ["module-name", "wmmx"].includes(item.kind));
-  if (evaluation.compatibility?.state === "UNKNOWN" || (evaluation.compatibility?.state === "MISMATCH" && !identityLinkMismatch)) return { ok: false, reason: `Native profile compatibility is ${evaluation.compatibility.state}; Native player identity is disabled.` };
+  if (!allowsIndependentFields(evaluation.compatibility) && !identityLinkMismatch) return { ok: false, reason: `Native profile compatibility is ${evaluation.compatibility.state}; Native player identity is disabled.` };
   for (const dependency of ["table:troops", "table:parties", "symbol:troops:trp_player", "symbol:parties:p_main_party", "structure:troops"]) {
     if (!evaluation.compatibility?.matchedDependencies?.includes(dependency)) return { ok: false, reason: `Required identity evidence '${dependency}' did not match.` };
   }
@@ -28,7 +29,7 @@ function fieldResult(snapshot, id, value, sourcePath, sourceType = "save", extra
   if (!valid) return { status: UNKNOWN, value, sourcePath, sourceType, capabilityStatus: cap?.status ?? "UNKNOWN", evidence: cap?.evidence ?? [], limitations: ["The stored value is not a finite number."], ...extra };
   return { status: cap?.enabled ? overallStatus(snapshot, cap.status === "CONDITIONALLY_READABLE" ? CONDITIONAL : RESOLVED) : UNAVAILABLE,
     value: cap?.enabled ? value : undefined, sourcePath, sourceType, capabilityStatus: cap?.status ?? "UNKNOWN", evidence: cap?.evidence ?? [],
-    limitations: cap?.enabled ? [cap.note, ...(snapshot.profileEvaluation.compatibility.state === "PARTIAL_MATCH" ? ["Profile match is partial; source identity is not fully confirmed."] : [])].filter(Boolean)
+    limitations: cap?.enabled ? [cap.note, ...(snapshot.profileEvaluation.compatibility.state !== "MATCHED_REFERENCE" ? ["Profile match is partial; source identity is not fully confirmed."] : [])].filter(Boolean)
       : [cap?.reason ?? "The required profile capability is unavailable."], ...extra };
 }
 function sourceCandidates(snapshot, troop, party) {
