@@ -66,6 +66,14 @@ test("Kingdom management is read-only, resolver-backed, navigable and safe on in
     const noble = page.locator('[data-show="kingdomNobilityActive"]');
     const search = noble.locator("input[type=search]");
     await search.fill("Harlaus");
+    const field = noble.locator("[data-on-click=kingdomFieldParty]");
+    assert.match(await field.innerText(), /troops.*wounded/);
+    await field.click();
+    assert.match(await page.locator(".item-list").innerText(), /Parties/);
+    await page.locator("[data-on-click=returnToKingdom]").click();
+    assert.equal(await search.inputValue(), "Harlaus");
+    assert.match(await noble.locator('[data-text="selectedNobilityRow.name"]').innerText(), /Harlaus/);
+    assert.match(await noble.locator('[data-text="selectedNobilityRow.symbol"]').innerText(), /trp_kingdom_1_lord/);
     const fief = noble.locator("[data-on-click=kingdomSelectTerritory]").first();
     const name = await fief.innerText();
     await fief.click();

@@ -170,7 +170,7 @@ const store = createStore({
   kingdomDetailTab: "overview", kingdomDetailOverview: true, kingdomDetailNobles: false, kingdomDetailTerritories: false, kingdomDetailRelations: false,
   nobilityRows: [], nobilitySearch: "", nobilityKingdomFilter: "all", nobilityRoleFilter: "all", nobilityMembershipFilter: "all", nobilitySelectedId: "",
   kingdomTerritoryRows: [], kingdomTerritorySearch: "", kingdomTerritoryKingdomFilter: "all", kingdomTerritoryTypeFilter: "all", kingdomTerritoryOwnerFilter: "all", kingdomTerritoryStatusFilter: "all", kingdomTerritorySort: "name", kingdomTerritorySelectedId: "",
-  kingdomBackAvailable: false,
+  kingdomBackAvailable: false, kingdomRawReturn: false,
   kingdomDiplomacyRows: [], kingdomPlayerPoliticalVm: { status: "UNKNOWN", text: "Unknown" },
   settlementRelationDraft: "", settlementActionPreview: null, settlementActionMessage: "", settlementActionError: false,
   playerVm: unavailablePlayerView("Load a save and matching module to resolve the player character."),
@@ -338,6 +338,11 @@ mount({
     playerEnterprises() { activatePlayerSection("enterprises"); },
     playerQuests() { activatePlayerSection("quests"); },
     kingdomBack() { restoreKingdomView(); },
+    returnToKingdom() {
+      if (!store.get("kingdomRawReturn")) return;
+      activateKingdomSection(store.get("kingdomSection"), true);
+      requestAnimationFrame(() => document.querySelector(".kingdom-top-tabs .active")?.focus());
+    },
     kingdomFieldParty() {
       const field = store.get("selectedNobilityRow")?.field;
       if (Number.isSafeInteger(field)) openPlayerRawRecord("parties", field);
@@ -1584,7 +1589,7 @@ function refreshRelationshipsViewModel(context, identity, player, compatibility)
     const familyText = (link, label) => link?.value ? `${activeModule.entities.troops?.[link.value.index]?.name ?? link.value.symbol ?? `Troop ${link.value.index}`} (${relationshipViewStatus(link.status)}; reciprocal ${link.reciprocal ?? "unknown"})` : relationshipViewStatus(link?.status ?? "UNKNOWN");
     const ruler = relationResolver.getRulerRelation(index);
     const party = character.ledParty?.value;
-    const partyName = party ? activeModule.entities.parties?.[party.index]?.name ?? `Party ${party.index}` : relationshipViewStatus(character.ledParty?.status ?? "UNKNOWN");
+    const partyName = party ? party.name ?? activeModule.entities.parties?.[party.id]?.name ?? `Party ${party.id}` : relationshipViewStatus(character.ledParty?.status ?? "UNKNOWN");
     return {
       id: `troop:${index}`, index, symbol: character.symbolicId ?? `troop_${index}`,
       name: displayEntityName(character.displayName) ?? character.symbolicId ?? `Character ${index}`,
@@ -1738,7 +1743,7 @@ function refreshCharacterManagementViewModel(context, characterResolver, relatio
       experience: fieldInputValue(troop?.inventory?.experience) ?? null, health: fieldInputValue(troop?.inventory?.health) ?? null,
       renown: typeof renown === "bigint" ? renown.toString() : renown === undefined ? null : String(fieldInputValue(renown)),
       personality: character.reputation?.value?.symbol?.replace(/^lrep_/, "").replaceAll("_", " ") ?? "Unknown / unresolved",
-      skills, proficiencies, ledParty: character.ledParty?.value?.symbolicId ?? "Unknown / absent",
+      skills, proficiencies, ledParty: character.ledParty?.value?.name ?? character.ledParty?.value?.symbolicId ?? "Unknown / absent",
       ownedFiefs: ownedFiefs.length ? ownedFiefs : null, ownedFiefsLabel: ownedFiefs.length ? ownedFiefs.join(", ") : "None resolved / ownership may be incomplete",
       rulerName: "Not resolved until this character is selected",
       levelLabel: troop?.level === undefined ? "Unavailable" : String(troop.level),
@@ -1890,6 +1895,7 @@ function kingdomManagementHeading(section = store.get("kingdomSection")) {
 function refreshKingdomManagementViewModel() {
   const context = resolverContextManager.current;
   if (!context || !game || !activeModule || !activeProfileEvaluation) {
+    clearKingdomTrail();
     kingdomResolverContext = null;
     store.batch(() => {
       store.set("kingdomsVm", { available: false, unavailable: true, reason: "Load a save and module to resolve Native kingdom data.", compatibility: "UNKNOWN", notice: "", heading: kingdomManagementHeading() });
@@ -2853,6 +2859,7 @@ function forceBreakdown(strength) {
 
 const kingdomTrail = [];
 function clearKingdomTrail() {
+  store.set("kingdomRawReturn", false);
   kingdomTrail.length = 0;
   store.set("kingdomBackAvailable", false);
 }
@@ -2884,7 +2891,8 @@ function restoreKingdomView() {
     store.set("kingdomBackAvailable", kingdomTrail.length > 0);
   });
 }
-function activateKingdomSection(section = "all") {
+function activateKingdomSection(section = "all", restoring = false) {
+  store.set("kingdomRawReturn", false);
   const selected = ["all", "nobility", "territories", "properties", "diplomacy"].includes(section) ? section : "all";
   const workspace = document.querySelector(".workspace");
   workspace?.classList.remove("player-mode"); workspace?.classList.add("kingdom-mode");
@@ -2894,7 +2902,7 @@ function activateKingdomSection(section = "all") {
     store.set("charactersManagementActive", false); store.set("charactersAllActive", false); store.set("charactersRelationshipsActive", false);
     store.set("kingdomSection", selected); store.set("kingdomAllActive", selected === "all"); store.set("kingdomNobilityActive", selected === "nobility");
     store.set("kingdomTerritoriesActive", selected === "territories" || selected === "properties"); store.set("kingdomPropertiesActive", selected === "properties"); store.set("kingdomDiplomacyActive", selected === "diplomacy");
-    if (selected === "properties") { store.set("kingdomTerritoryKingdomFilter", "all"); store.set("kingdomTerritoryOwnerFilter", "player"); }
+    if (!restoring && selected === "properties") { store.set("kingdomTerritoryKingdomFilter", "all"); store.set("kingdomTerritoryOwnerFilter", "player"); }
   });
   refreshKingdomManagementViewModel();
 }
@@ -2929,9 +2937,10 @@ function activateRelationshipTab(tab) {
 }
 function openPlayerRawRecord(category, index) {
   if (!game || !Number.isSafeInteger(index) || index < 0) return;
-  const categoryIndex = category === "item_kinds" ? index : index;
+  const fromKingdom = store.get("showKingdomWorkspace");
   activateCategory(category);
-  const id = `${category}:${categoryIndex}`;
+  store.set("kingdomRawReturn", fromKingdom);
+  const id = `${category}:${index}`;
   showProperties(id);
 }
 function openPlayerRawFallback() {
@@ -2963,6 +2972,7 @@ function closeManagementViews() {
 }
 
 function activateCategory(id) {
+  store.set("kingdomRawReturn", false);
   const definition = categoryDefinitions.get(id);
   if (!definition || !game) return;
   closeManagementViews();
