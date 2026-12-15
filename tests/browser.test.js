@@ -1254,7 +1254,34 @@ for (const [screen, selector, panel] of [
         await page.locator("#saved-game-list article").waitFor();
         await page.locator("#add-save-entry").waitFor();
       } else {
-        await page.evaluate(async () => {
+        const fingerprint = () => page.evaluate(async id => {
+          const read = request => new Promise((resolve, reject) => {
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          const db = await read(indexedDB.open("mb-warband-save-editor"));
+          const record = await read(db.transaction("save-assets").objectStore("save-assets").get(id));
+          db.close();
+          return Promise.all([record.originalBytes, record.modifiedBytes].map(async bytes =>
+            [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]));
+        }, original.split("|")[0]);
+        const editAndExport = async delta => {
+          await page.locator('[data-category-id="game_data"]').click();
+          await page.locator('[data-key="game_data:0"]').click();
+          const field = page.getByRole("textbox", { name: "game_time" });
+          await field.fill(String(Number(await field.inputValue()) + delta));
+          await field.press("Tab");
+          await page.getByText("1 changed field(s)").waitFor();
+          const download = page.waitForEvent("download");
+          await page.locator("#export-save").click();
+          return await download;
+        };
+        await editAndExport(1);
+        const before = await fingerprint();
+        assert.notDeepEqual(before[0], before[1]);
+        await page.reload();
+        await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+        await page.evaluate(() => {
           const input = document.createElement("input");
           input.type = "file";
           input.id = "drop-source";
@@ -1271,6 +1298,12 @@ for (const [screen, selector, panel] of [
         const id = new URL(page.url()).searchParams.get("save");
         assert.ok(id);
         assert.equal(await select.inputValue(), id + "|original");
+        await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+        assert.equal((await editAndExport(2)).suggestedFilename(), "B-edited.sav");
+        await page.reload();
+        await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+        assert.equal(await select.inputValue(), id + "|original");
+        assert.deepEqual(await fingerprint(), before);
       }
     } finally { await browser.close(); }
   });

@@ -3586,6 +3586,8 @@ function refreshAfterHistory() {
 }
 async function exportSave() {
   if (!editorSession || exportInProgress) return;
+  const sourceRecord = activeSaveRecord;
+  const outputName = store.get("fileName").replace(/\.sav$/i, "") + "-edited.sav";
   const sourceSession = editorSession;
   const sourceModule = activeModule;
   const sourceGeneration = saveSelectionGeneration;
@@ -3600,7 +3602,7 @@ async function exportSave() {
     if (blockingIssues.length) throw new Error(blockingIssues.map((issue) => `${issue.validatorId}: ${issue.message}`).join("; "));
     const ensureSnapshotCurrent = () => {
       const encode = (value) => JSON.stringify(value, (_key, item) => typeof item === "bigint" ? `${item}n` : item);
-      if (editorSession !== sourceSession || activeModule !== sourceModule || saveSelectionGeneration !== sourceGeneration || encode(sourceSession.pendingEdits) !== encode(edits)) {
+      if (activeSaveRecord !== sourceRecord || editorSession !== sourceSession || activeModule !== sourceModule || saveSelectionGeneration !== sourceGeneration || encode(sourceSession.pendingEdits) !== encode(edits)) {
         throw new Error("The save or edits changed while the verified copy was being prepared. Please export again.");
       }
     };
@@ -3611,17 +3613,19 @@ async function exportSave() {
     ensureSnapshotCurrent();
     if (!result.ok) throw new Error(result.error?.message ?? "The background export failed.");
     const output = new Uint8Array(result.output);
-    if (activeSaveRecord) {
-      activeSaveRecord.modifiedBytes = cloneBytes(output);
-      activeSaveRecord.modifiedFileName = store.get("fileName").replace(/\.sav$/i, "") + "-edited.sav";
-      activeSaveRecord.updatedAt = Date.now();
-      await putSaveRecord(activeSaveRecord);
-      savedRecords = savedRecords.map((record) => record.id === activeSaveRecord.id ? activeSaveRecord : record);
+    if (sourceRecord) {
+      const changes = { modifiedBytes: cloneBytes(output), modifiedFileName: outputName, updatedAt: Date.now() };
+      await putSaveRecord({ ...sourceRecord, ...changes });
+      ensureSnapshotCurrent();
+      Object.assign(sourceRecord, changes);
+      savedRecords = savedRecords.map(record => record.id === sourceRecord.id
+        ? { ...record, hasModifiedSave: true, modifiedFileName: outputName, updatedAt: changes.updatedAt }
+        : record);
       refreshSavedLibraryUI();
     }
     const url = URL.createObjectURL(new Blob([output], { type: "application/octet-stream" }));
     const link = document.createElement("a");
-    link.href = url; link.download = store.get("fileName").replace(/\.sav$/i, "") + "-edited.sav";
+    link.href = url; link.download = outputName;
     document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     store.set("status", `Validated copy exported (${output.length.toLocaleString()} bytes).${extensionIssues.length ? ` ${extensionIssues.length} extension warning(s).` : ""}`);
     addDiagnostic("info", `Verified edited copy exported (${output.length.toLocaleString()} bytes).`);
