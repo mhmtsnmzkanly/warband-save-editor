@@ -34,3 +34,22 @@ The workspace currently has one genuine Native-labeled campaign save and no befo
 
 For each experiment, retain source/module files or stable hashes as well as save hashes. If the action cannot be isolated, document the sequence and do not overstate causality. A hand-edited save may be useful as a parser test but is not a Native campaign fixture.
 
+
+## Compare a transition with an unmodified branch
+
+Take three saves from the same campaign and module. Start both branches from `before.sav`. In one branch perform the transition and save as `after.sav`. In the other, let the same time pass without performing it and save as `control.sav`. Keep the three files separate.
+
+```sh
+node tools/compare-saves.mjs --module Native --before before.sav --after after.sav --control control.sav --output campaign.json
+```
+
+Use a new output filename. The top-level differences and `control.differences` keep both complete comparisons. Check both compatibility sections, source hashes, required table fingerprint and optional WMMX digest first. The CLI includes local paths and save headers in the report. Keep it private.
+
+| Field under `control.overlap` | Meaning |
+|---|---|
+| `actionOnly` | Changed only on the branch with the event. Other events can still be responsible. |
+| `both` | The same path changed on both branches. Values can differ. |
+| `controlOnly` | Changed only in the comparison branch. |
+| `uncertain` | Repeated paths or unmatched or ambiguous dynamic party IDs. Inspect the records individually. |
+
+Repeat with the next-day saves. The tool cannot establish campaign lineage or in-game persistence. Synthetic tests only verify the grouping algorithm.

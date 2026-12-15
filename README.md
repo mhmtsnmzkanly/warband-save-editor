@@ -37,7 +37,7 @@ npm run test:browser
 - `dist/index.html` — generated, standalone browser deliverable. Recreate it with `npm run build`; `dist/` is ignored by Git.
 - `tests/` — unit, integration and browser tests, plus the save/module fixtures they use. The Native WMMX sample is test-only at `tests/fixtures/native_sav_and_module/Native.wmmx`.
 - `big-diff-module/` and `tests/fixtures/native_sav_and_module/` — compiled module data used for compatibility and round-trip checks; these are test inputs, not application source.
-- `tools/compare-saves.mjs` — command-line save comparison utility.
+- `tools/compare-saves.mjs` — command-line save comparison utility with an optional [control branch](docs/v2/67-campaign-fixture-collection.md#compare-a-transition-with-an-unmodified-branch).
 - `docs/` — user guidance, architecture, capability boundaries and development/release evidence. `docs/v2/MASTER_PROGRESS.md` and `docs/v2/OPEN_EVIDENCE.md` are the current progress/evidence indexes; numbered audit notes retain supporting history.
 - `CHANGELOG.md` — chronological implementation record.
 

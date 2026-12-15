@@ -112,7 +112,7 @@ Test names below omit the tests/ prefix and .test.js suffix. A listed suite iden
 | Territories and properties | Settlement slots and parties | Follow owners and fiefs, inspect garrisons and field parties, preview transfer candidates, grant needs evidence | kingdom-resolver, forces, kingdom-management-ui |
 | Enterprises | Candidate slots | Inspect candidate evidence | enterprise-resolver |
 | Quests | Quest records | Inspect candidate state | quest-resolver |
-| Comparison | Two saves | Read-only differences | compare-saves |
+| Comparison | Two saves and optional CLI control | Read-only differences, overlapping paths, module and WMMX digests | compare-saves |
 | Advanced categories and inspector | Parsed records and schema | Search, inspect, edit allowed paths after layout validation | editor, browser, save |
 | Module tools and WMMX | Module tables, metadata and constants | Inspect labels and generate fragments without script execution | module, wmmx-generator |
 | Settings, diagnostics, About and licenses | Browser preferences, runtime events, bundled links | Change theme and widths, inspect messages and links | browser, i18n |

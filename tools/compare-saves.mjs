@@ -11,7 +11,7 @@ import { compareSaveModels, encodeValue, matchesFilters } from "../src/js/save-c
 export { compareSaveModels } from "../src/js/save-comparison.js";
 
 
-export async function loadComparisonInputs({ beforePath, afterPath, modulePath, metadataPath = null }) {
+export async function loadComparisonInputs({ beforePath, afterPath, modulePath, metadataPath = null, controlPath = null }) {
   const moduleDirectory = path.resolve(modulePath);
   const moduleFiles = new Map();
   for (const name of REQUIRED_MODULE_FILES) {
@@ -28,23 +28,36 @@ export async function loadComparisonInputs({ beforePath, afterPath, modulePath, 
   const metadataText = metadataBytes ? decodeModuleText("metadata.wmmx", metadataBytes) : null;
   const parsedModule = parseModule(moduleFiles, { metadataText });
   if (!parsedModule.ok) throw new Error(`Compiled module is missing required tables: ${parsedModule.missing.join(", ")}`);
-  const beforeBytes = await readFile(beforePath), afterBytes = await readFile(afterPath);
-  validateSaveFileSize(beforeBytes.byteLength); validateSaveFileSize(afterBytes.byteLength);
-  const beforeHash = createHash("sha256").update(beforeBytes).digest("hex");
-  const afterHash = createHash("sha256").update(afterBytes).digest("hex");
-  const beforeParsed = parseSavedGame(beforeBytes, parsedModule.module);
-  const afterParsed = parseSavedGame(afterBytes, parsedModule.module);
-  const beforeProfile = gameProfileRegistry.evaluate({ profileId: "native", game: beforeParsed.game, module: parsedModule.module, metadata: parsedModule.module.metadata });
-  const afterProfile = gameProfileRegistry.evaluate({ profileId: "native", game: afterParsed.game, module: parsedModule.module, metadata: parsedModule.module.metadata });
-  const comparison = compareSaveModels({ beforeGame: beforeParsed.game, afterGame: afterParsed.game, module: parsedModule.module, beforeProfile, afterProfile });
-  const afterReadBeforeHash = createHash("sha256").update(await readFile(beforePath)).digest("hex");
-  const afterReadAfterHash = createHash("sha256").update(await readFile(afterPath)).digest("hex");
-  if (beforeHash !== afterReadBeforeHash || afterHash !== afterReadAfterHash) throw new Error("A source save changed while comparison was running; refusing to report an unstable result.");
+  const load = async file => {
+    const bytes = await readFile(file);
+    validateSaveFileSize(bytes.byteLength);
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const { game } = parseSavedGame(bytes, parsedModule.module);
+    const profile = gameProfileRegistry.evaluate({ profileId: "native", game, module: parsedModule.module, metadata: parsedModule.module.metadata });
+    const source = { path: path.resolve(file), bytes: bytes.byteLength, sha256, header: encodeValue(game.header) };
+    return { game, profile, source };
+  };
+  const before = await load(beforePath);
+  // Keep one shared baseline. Release each comparison model before loading the next.
+  const compare = async file => {
+    const next = await load(file);
+    const report = compareSaveModels({ beforeGame: before.game, afterGame: next.game, module: parsedModule.module,
+      beforeProfile: before.profile, afterProfile: next.profile });
+    return { report, source: next.source };
+  };
+  const after = await compare(afterPath);
+  const control = controlPath ? await compare(controlPath) : null;
+  for (const { source } of [before, after, ...(control ? [control] : [])]) {
+    if (createHash("sha256").update(await readFile(source.path)).digest("hex") !== source.sha256) {
+      throw new Error("A source save changed while comparison was running; refusing to report an unstable result.");
+    }
+  }
   return {
-    ...comparison,
+    ...after.report,
+    ...(control ? { control: { ...control.report, overlap: compareControlPaths(after.report, control.report) } } : {}),
     sources: {
-      before: { path: path.resolve(beforePath), bytes: beforeBytes.byteLength, sha256: beforeHash, header: encodeValue(beforeParsed.game.header) },
-      after: { path: path.resolve(afterPath), bytes: afterBytes.byteLength, sha256: afterHash, header: encodeValue(afterParsed.game.header) },
+      before: before.source, after: after.source,
+      ...(control ? { control: control.source } : {}),
       modulePath: moduleDirectory,
       requiredModuleFingerprint: fingerprintModuleFiles(moduleFiles),
       metadataSha256: metadataBytes ? createHash("sha256").update(metadataBytes).digest("hex") : null,
@@ -53,6 +66,26 @@ export async function loadComparisonInputs({ beforePath, afterPath, modulePath, 
       idFingerprints: Object.fromEntries(Object.entries(parsedModule.module.entities).map(([name, rows]) => [name, createHash("sha256").update(rows.map((row) => row.id).join("\n")).digest("hex")]).concat([["variables", createHash("sha256").update(parsedModule.module.variables.map((row) => row.id).join("\n")).digest("hex")]])),
     },
   };
+}
+
+// Compare paths, never infer causality or discard either set of differences.
+export function compareControlPaths(action, control) {
+  const groups = { actionOnly: [], controlOnly: [], both: [], uncertain: [] };
+  const paths = new Map();
+  for (const [report, bit] of [[action, 1], [control, 2]]) {
+    for (const difference of report.differences) {
+      const { path, identityConfidence } = difference;
+      const mask = paths.get(path) ?? 0;
+      const uncertain = identityConfidence === "duplicate-dynamic-party-id" ||
+        identityConfidence === "unmatched-dynamic-party" || (mask & bit);
+      paths.set(path, mask | bit | (uncertain ? 4 : 0));
+    }
+  }
+  for (const [path, mask] of paths) {
+    const key = mask & 4 ? "uncertain" : mask === 3 ? "both" : mask === 2 ? "controlOnly" : "actionOnly";
+    groups[key].push(path);
+  }
+  return groups;
 }
 
 function parseArguments(argv) {
@@ -75,7 +108,7 @@ function parseArguments(argv) {
 async function main(argv) {
   const args = parseArguments(argv);
   const beforePath = path.resolve(args.before), afterPath = path.resolve(args.after), modulePath = path.resolve(args.module);
-  const report = await loadComparisonInputs({ beforePath, afterPath, modulePath, metadataPath: args.metadata ? path.resolve(args.metadata) : null });
+  const report = await loadComparisonInputs({ beforePath, afterPath, modulePath, controlPath: args.control, metadataPath: args.metadata ? path.resolve(args.metadata) : null });
   const filters = {
     ...(args.only ? { only: args.only } : {}), ...(args.troop ? { troop: args.troop } : {}),
     ...(args.kingdom ? { kingdom: args.kingdom } : {}), ...(args.slot ? { slot: args.slot } : {}),
@@ -92,9 +125,9 @@ async function main(argv) {
   const serialized = `${JSON.stringify(report, null, 2)}\n`;
   if (args.output) {
     const outputPath = path.resolve(args.output);
-    const sourcePaths = [beforePath, afterPath, ...(await Promise.all([beforePath, afterPath].map(async (file) => realpath(file))))];
+    const sourcePaths = await Promise.all([beforePath, afterPath, ...(args.control ? [args.control] : [])].map(file => realpath(file)));
     const outputReal = await realpath(path.dirname(outputPath)).then((dir) => path.join(dir, path.basename(outputPath)));
-    if (sourcePaths.some((source) => path.resolve(source) === outputReal)) throw new Error("Output path must not overwrite either source save.");
+    if (sourcePaths.some((source) => path.resolve(source) === outputReal)) throw new Error("Output path must not overwrite either source save or the control save.");
     await writeFile(outputPath, serialized, { encoding: "utf8", flag: "wx" });
     process.stdout.write(`Wrote ${report.counts.allDifferences} differences to ${outputPath}\n`);
   } else process.stdout.write(serialized);

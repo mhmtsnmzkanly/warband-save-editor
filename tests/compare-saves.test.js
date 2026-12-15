@@ -8,9 +8,9 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { fingerprintModuleFiles } from "../src/js/module-fingerprint.js";
 import { decodeModuleText, parseModule, REQUIRED_MODULE_FILES } from "../src/js/module.js";
-import { parseSavedGame } from "../src/js/save.js";
+import { parseSavedGame, serializeSavedGame } from "../src/js/save.js";
 import { parseWmmx } from "../src/js/wmmx.js";
-import { compareSaveModels, loadComparisonInputs } from "../tools/compare-saves.mjs";
+import { compareSaveModels, compareControlPaths, loadComparisonInputs } from "../tools/compare-saves.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureDir = path.join(root, "tests/fixtures/native_sav_and_module");
@@ -171,4 +171,34 @@ test("comparison CLI honors WMMX encoding and rejects invalid encoded input", as
   } finally {
     await rm(directory, { recursive:true, force:true });
   }
+});
+
+test("control comparison retains both full reports and separates shared movement from action-only paths", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "warbender-control-"));
+  const afterPath = path.join(dir, "action.sav"), controlPath = path.join(dir, "control.sav");
+  try {
+    const game = cloneGame();
+    game.global_variables[0] += 1n;
+    game.factions[1].relations[2] = float32(-0.75);
+    await writeFile(afterPath, serializeSavedGame(game,compiledModule));
+    game.factions[1].relations[2] = nativeGame.factions[1].relations[2];
+    game.global_variables[0] += 2n;
+    game.global_variables[1] += 1n;
+    const bytes = serializeSavedGame(game,compiledModule);
+    await writeFile(controlPath,bytes);
+    const report = await loadComparisonInputs({ beforePath:savePath, afterPath, controlPath, modulePath:fixtureDir });
+    assert.equal(report.sources.control.sha256,createHash("sha256").update(bytes).digest("hex"));
+    assert.equal(report.differences.length,2);
+    assert.equal(report.control.differences.length,2);
+    assert.deepEqual(report.control.overlap, {
+      actionOnly:["factions[1].relations[2]"], controlOnly:["global_variables[1]"], both:["global_variables[0]"], uncertain:[],
+    });
+  } finally { await rm(dir,{ recursive:true, force:true }); }
+});
+
+test("ambiguous dynamic identities are never attributed to one branch", () => {
+  const row = {path:"parties.dynamic[id=7]",identityConfidence:"duplicate-dynamic-party-id"};
+  const result = compareControlPaths({differences:[row]}, {differences:[]});
+  assert.deepEqual(result.uncertain,[row.path]);
+  assert.deepEqual(result.actionOnly,[]);
 });
