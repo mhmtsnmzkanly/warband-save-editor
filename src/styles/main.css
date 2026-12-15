@@ -298,3 +298,12 @@ body.dark .equipment-slot.invalid,body.dark .inventory-row.invalid{background:#3
 .saved-game-entry,.saved-game-versions{flex-wrap:wrap}
 #operation-progress:not([hidden]){position:fixed;bottom:34px;left:50%;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:12px;max-width:90vw;padding:9px 14px;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 4px 12px #0002;font-size:12px}
 #operation-progress button{color:var(--text);background:var(--hover);border:1px solid var(--line);border-radius:4px;padding:4px 8px}
+#add-item-dialog{width:min(610px,92vw);max-height:90vh;overflow:auto}
+#add-item-dialog form{display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#add-item-dialog h2,#add-item-dialog p{margin:0}
+#add-item-dialog code{overflow-wrap:anywhere}
+.add-item-fields,.add-item-pages{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.add-item-fields label{display:grid;gap:4px;flex:1 1 120px;min-width:0;font-size:12px}
+#add-item-dialog :is(select,input){width:100%;min-width:0;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px;font-size:12px}
+#add-item-dialog option{padding:3px}
+.add-item-pages{justify-content:space-between;font-size:12px}

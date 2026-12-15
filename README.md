@@ -109,3 +109,5 @@ Upstream projects and license links: [WarBender repository](https://github.com/i
 Every main push builds the standalone app and runs serial editor, Native and profile checks.
 To publish, select GitHub Actions under Settings → Pages and set the repository Actions variable
 `PAGES_ENABLED` to `true`. Offline use requires only `dist/index.html`.
+
+**Inventory & Equipment → Add item** searches the complete active module catalog. Supported Native items can be previewed and added as separate copies to empty baseline bag slots. See the [inventory guide](docs/USER_GUIDE.md#add-item) for limits.

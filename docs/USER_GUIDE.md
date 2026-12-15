@@ -81,3 +81,9 @@ The progress area above the status bar identifies the current step. Record count
 When the only decisive Native mismatch is a changed item index with the same row count, the warning stays visible. Independently verified fields such as player gold can remain editable. Inventory writes and item-dependent enterprise mappings stay unavailable.
 
 Imported dictionary JSON is for inspection only. Check the fingerprint and entity order result in Tools and choose Conflicts to review discrepancies. Matching labels grant no permission to edit.
+
+## Add item
+
+Open **Inventory & Equipment → Add item**. Search by name, symbol, index or category. Browse all definitions with Previous and Next. Choose a modifier, count and first empty bag slot, then preview the changes and choose Apply. Additional copies use the next eligible slots in ascending order. Occupied slots are never overwritten. Use Undo, Redo or Export Save as usual.
+
+The current write rules cover verified Native player mappings and the first 30 bag slots. The catalog remains searchable for other modules. Special-purpose entries and uncertain defaults have a reason beside the preview control. Count means separate copies, not remaining uses or ammunition.

@@ -1,3 +1,5 @@
+**2026-12-15** Add item pages through the active catalog. Tests compared all 620 Native and 1,035 Big Diff IDs and verified a two-copy Native export. Five tests passed together in 39.17 seconds. Big Diff remains browse-only for inventory additions.
+
 **2026-12-15** Native bag addition, separate copies, explicit empty destinations, modifier and space failures, eight categories, undo/redo and reparse passed in the 13-test inventory and catalog run (24.70 seconds). See the updated inventory evidence in 86-inventory-amount-capacity-review.md.
 
 **2026-12-15** Imported JSON inspection checks the declared SHA-256 and ordered entity indexes against compiled module data. Conflicts include profile and JSON discrepancies. Three source and offline UI tests passed in 25.88 seconds.

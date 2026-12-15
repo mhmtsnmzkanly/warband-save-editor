@@ -1,3 +1,4 @@
+import { createAddItemDialog } from "./game/items/add-dialog.js";
 import { allowsIndependentFields } from "./game/profiles/capabilities.js";
 import { createStore, mount } from "lime-csr-js";
 import { parseSaveHeader, validateSaveFileSize } from "./save.js";
@@ -2626,9 +2627,22 @@ function inventoryActionRows(plan) {
   return plan.changes.map((change) => {
     const path = change.path.join("."), field = change.path.at(-1);
     const value = (input) => field === "item_kind_id" && input >= 0 ? activeItemCatalog?.getByIndex(input)?.displayName ?? `Item ${input}` : String(input);
+    const slot = change.path.at(-2);
+    if (plan.actionId === "inventory.addItem") return { path, label: `#${slot} · ${field}`, before: value(change.before), after: value(change.value) };
     return { path, label: field === "item_kind_id" ? "Item" : field === "_1" ? "Raw field" : field === "hit_points" ? "Raw hit points" : "Modifier", before: value(change.before), after: value(change.value) };
   });
 }
+const openAddItem = createAddItemDialog({
+  t: (key, values) => translate(key, uiLocale, values),
+  preview: params => previewInventoryAction("inventory.addItem", { ...params, locale: uiLocale }),
+});
+document.querySelector("#add-item").addEventListener("click", () => {
+  const index = store.get("inventoryVm")?.troopIndex;
+  openAddItem({ module: activeModule, troop: game?.troops?.[index],
+    enabled: Boolean(editorSession && store.get("inventoryActionsEnabled")),
+    selected: store.get("itemCatalogSelected") });
+});
+
 function previewInventoryAction(actionId, params) {
   try {
     const plan = createActionPlan(gameActions, { actionId, params, context: playerActionContext(), editor: editorSession, profileEvaluation: activeProfileEvaluation });
@@ -2640,6 +2654,7 @@ function previewInventoryAction(actionId, params) {
     });
   } catch (error) {
     store.batch(() => { store.set("inventoryActionMessage", error.message); store.set("inventoryActionError", true); store.set("inventoryActionPreview", null); });
+    return error.message;
   }
 }
 function applyInventoryPreview() {

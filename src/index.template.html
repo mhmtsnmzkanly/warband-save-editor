@@ -304,7 +304,7 @@
           <div class="player-content" data-show="questVm.available"><div class="section-heading"><div><h2>Quest candidates</h2><p>Compiled names are index-paired candidates; the quest table identity is not fingerprinted.</p></div><span class="section-count" data-text="questVm.rows.length"></span></div><div class="relationship-table-wrap"><div class="relationship-data-grid kingdom-relation-table"><div class="relationship-grid-head"><span>Quest</span><span>Giver candidate</span><span>Raw progression</span><span>Number</span><span>Start date</span></div><div class="army-grid-body"><for data-live each="questVm.rows" as="row" key="id"><div class="relationship-grid-row"><span><strong data-text="row.title"></strong><code data-text="row.symbol"></code></span><span><span data-text="row.giver"></span><code data-text="row.giverSymbol"></code></span><span data-text="row.progression"></span><span data-text="row.number"></span><span data-text="row.startDate"></span></div></for></div></div></div><p class="relationship-limit" data-text="questVm.reason"></p><p class="relationship-limit">Active/completed/failed state, deadlines, rewards and quest actions are not inferred.</p></div>
         </div>
         <div class="player-screen inventory-screen" data-show="playerSectionInventory">
-          <div class="player-screen-heading inventory-heading"><div><span class="eyebrow" data-i18n="player.inventoryEquipment">Inventory &amp; Equipment</span><h1 data-text="inventoryVm.name"></h1><p class="player-subtitle" data-text="inventoryVm.summary"></p></div><div class="wealth-badge"><span data-i18n="player.gold">Gold</span><strong data-text="inventoryVm.gold"></strong></div></div>
+          <div class="player-screen-heading inventory-heading"><div><span class="eyebrow" data-i18n="player.inventoryEquipment">Inventory &amp; Equipment</span><h1 data-text="inventoryVm.name"></h1><p class="player-subtitle" data-text="inventoryVm.summary"></p></div><button class="secondary-button" id="add-item" type="button" data-i18n="add.title">Add item</button><div class="wealth-badge"><span data-i18n="player.gold">Gold</span><strong data-text="inventoryVm.gold"></strong></div></div>
           <div class="compatibility-notice" data-show="inventoryVm.showCompatibilityNotice"><span class="notice-icon">!</span><span data-text="inventoryVm.compatibilityNotice"></span></div>
           <div class="player-unavailable" data-show="inventoryVm.unavailable"><div class="empty-state-icon">?</div><h2 data-i18n="player.inventoryUnavailable">Inventory unavailable</h2><partial name="empty-state" data="playerEmptyState"><span slot="detail" data-text="inventoryVm.unavailableMessage"></span><button slot="detail" class="secondary-button" type="button" data-on-click="openPlayerRawFallbackView" data-i18n="player.openRawData">Open raw data</button></partial></div>
           <div class="player-content" data-show="inventoryVm.available">
@@ -314,7 +314,7 @@
               <p class="inventory-caution" data-i18n="player.equipmentCaution">A serialized slot does not confirm that the game actively uses it. Food slot configuration is shown where available.</p>
             </section>
             <section class="player-section item-catalog-section">
-              <div class="section-heading"><div><h2>Item Catalog</h2><p>Static definitions from the selected module; this catalog does not create save items.</p></div><span class="section-count" data-text="inventoryVm.catalogCount"></span></div>
+              <div class="section-heading"><div><h2>Item Catalog</h2><p>Select an item to inspect it or open Add item to browse all definitions.</p></div><span class="section-count" data-text="inventoryVm.catalogCount"></span></div>
               <div class="catalog-layout">
                 <div class="catalog-browser">
                   <div class="inventory-controls catalog-controls">
@@ -328,9 +328,8 @@
                   <span class="eyebrow">Selected item definition</span><h3 data-text="itemCatalogSelected.displayName"></h3><code data-text="itemCatalogSelected.id"></code>
                   <div class="catalog-detail-grid"><span>Type</span><strong data-text="itemCatalogSelected.category"></strong><span>Item index</span><strong data-text="itemCatalogSelected.index"></strong><span>Value</span><strong data-text="itemCatalogSelected.value"></strong><span>Weight</span><strong data-text="itemCatalogSelected.weight"></strong><span>Armor (head/body/legs)</span><strong><span data-text="itemCatalogSelected.headArmor"></span> / <span data-text="itemCatalogSelected.bodyArmor"></span> / <span data-text="itemCatalogSelected.legArmor"></span></strong><span>Thrust damage</span><strong data-text="itemCatalogSelected.thrustDamage"></strong><span>Swing damage</span><strong data-text="itemCatalogSelected.swingDamage"></strong><span>Difficulty</span><strong data-text="itemCatalogSelected.difficulty"></strong><span>Allowed modifiers</span><strong data-text="itemCatalogSelected.modifierSummary"></strong></div>
                   <details class="catalog-technical"><summary>Technical module values</summary><div class="catalog-detail-grid"><span>Abundance</span><strong data-text="itemCatalogSelected.abundance"></strong><span>Static item hit points</span><strong data-text="itemCatalogSelected.hitPoints"></strong><span>Speed rating</span><strong data-text="itemCatalogSelected.speedRating"></strong><span>Missile speed</span><strong data-text="itemCatalogSelected.missileSpeed"></strong><span>Weapon length</span><strong data-text="itemCatalogSelected.weaponLength"></strong><span>Definition max ammo</span><strong data-text="itemCatalogSelected.maxAmmo"></strong><span>Item flags (raw)</span><strong data-text="itemCatalogSelected.flags"></strong><span>Capabilities (raw)</span><strong data-text="itemCatalogSelected.capabilities"></strong><span>Mesh variations</span><strong data-text="itemCatalogSelected.meshVariationCount"></strong></div></details>
-                  <p class="inventory-caution">This is static module metadata. “Add item” is disabled because usable save capacity and safe new-record defaults are not verified. Only <code>itm_no_item</code> is source-identified as a system placeholder; other mod placeholders may be unknown.</p>
                 </aside>
-                <div class="catalog-detail catalog-empty" data-show="!itemCatalogSelected"><span class="eyebrow">Item details</span><p>Select an item to inspect its module definition.</p><p>New item spawning is unavailable until save capacity and item record defaults are verified.</p></div>
+                <div class="catalog-detail catalog-empty" data-show="!itemCatalogSelected"><span class="eyebrow">Item details</span><p>Select an item to inspect its module definition.</p></div>
               </div>
             </section>
             <section class="player-section inventory-list-section">
@@ -597,6 +596,32 @@
       <div id="inspector-window-list" class="tool-list"></div>
     </dialog>
   </template>
+  <dialog id="add-item-dialog" class="tool-dialog" aria-labelledby="add-item-title">
+    <form>
+      <h2 id="add-item-title" data-i18n="add.title">Add item</h2>
+      <div class="add-item-fields">
+        <label><span data-i18n="add.search">Name, ID or category</span><input name="search" type="search" autofocus></label>
+        <label><span data-i18n="add.category">Category</span><select name="category"></select></label>
+      </div>
+      <select name="item" size="7" data-i18n-aria-label="add.catalog"></select>
+      <div class="add-item-pages">
+        <button type="button" data-prev data-i18n="add.prev">Previous</button><span data-range></span>
+        <button type="button" data-next data-i18n="add.next">Next</button>
+      </div>
+      <code></code>
+      <div class="add-item-fields">
+        <label><span data-i18n="add.mod">Modifier</span><select name="modifier"></select></label>
+        <label><span data-i18n="add.copies">Count</span><input type="number" min="1" step="1" required name="count" value="1"></label>
+        <label><span data-i18n="add.slot">First empty slot</span><select name="slot"></select></label>
+      </div>
+      <p class="muted" data-i18n="add.help">Each copy uses one empty bag slot in the range 0–29. Remaining uses are not edited.</p>
+      <output aria-live="polite"></output>
+      <div class="save-delete-actions">
+        <button type="button" data-close data-i18n="switch.cancel">Cancel</button>
+        <button type="submit" data-i18n="add.preview">Preview</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="module-dialog" class="tool-dialog save-delete-dialog" aria-labelledby="module-dialog-title">
     <form>
       <h2 id="module-dialog-title"></h2>

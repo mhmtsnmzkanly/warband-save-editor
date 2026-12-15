@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { resolve, join } from "node:path";
 import { readFile, mkdir } from "node:fs/promises";
 import { REQUIRED_MODULE_FILES, decodeModuleText, parseModule } from "../src/js/module.js";
-import { parseSavedGame } from "../src/js/save.js";
+import { parseSavedGame, verifySaveRoundTrip } from "../src/js/save.js";
 
 const nativeDir = resolve("tests/fixtures/native_sav_and_module");
 const savePath = join(nativeDir, "sg00.sav");
@@ -101,6 +101,7 @@ test("Inventory UI searches catalog, previews and applies transfers, supports Un
     await page.screenshot({ path: join(screenshots, "inventory-dark-1920x1080.png"), fullPage: true });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1920);
 
+    await page.close();
     const mismatch = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     mismatch.setDefaultTimeout(15000);
     mismatch.on("pageerror", (error) => pageErrors.push(error.stack || error.message));
@@ -112,8 +113,65 @@ test("Inventory UI searches catalog, previews and applies transfers, supports Un
     await mismatch.screenshot({ path: join(screenshots, "profile-disabled-light-1280x720.png"), fullPage: true });
     assert.equal(await mismatch.locator("[data-inventory-action]").count(), 7);
     assert.ok(await mismatch.locator("[data-inventory-action]").evaluateAll((buttons) => buttons.every((button) => button.disabled)), "mismatched profile disables Native action controls");
+    await mismatch.locator("#add-item").click();
+    const modIds = (await readFile(join(bigDiffDir, "item_kinds1.txt"), "utf8")).split(/\r?\n/).map(line => line.trim().split(/\s+/)[0]).filter(token => token.startsWith("itm_"));
+    const displayed = [];
+    const modal = mismatch.locator("#add-item-dialog[open]");
+    await modal.waitFor();
+    do {
+      displayed.push(...await modal.locator("select[name=item] option").evaluateAll(nodes => nodes.map(o => o.textContent.split(" · ")[2])));
+      if (await modal.locator("[data-next]").isDisabled()) break;
+      await modal.locator("[data-next]").click();
+    } while (displayed.length <= modIds.length);
+    assert.deepEqual(displayed, modIds);
+    assert.ok(await modal.locator("button[type=submit]").isDisabled());
     await mismatch.close();
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(consoleErrors, []);
+  } finally { await browser.close(); }
+});
+
+test("Add item covers every Native ID and previews two empty slots before applying", async () => {
+  const browser = await chromium.launch(launchOptions);
+  try {
+    const page = await browser.newPage({ offline: true, viewport: { width: 860, height: 650 } });
+    await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+    await loadFixture(page);
+    await page.getByRole("button", { name: "Inventory & Equipment" }).click();
+    await page.locator("#add-item").click();
+    await page.locator("#add-item-dialog[open]").waitFor({ timeout: 2500 });
+    const dialog = page.locator("#add-item-dialog");
+    const ids = [];
+    do {
+      ids.push(...await dialog.locator("select[name=item] option").evaluateAll(nodes => nodes.map(o => o.textContent.split(" · ")[2])));
+      if (await dialog.locator("[data-next]").isDisabled()) break;
+      await dialog.locator("[data-next]").click();
+    } while (ids.length < 1000);
+    const files = new Map();
+    for (const name of REQUIRED_MODULE_FILES) files.set(name, decodeModuleText(name, await readFile(join(nativeDir, name))));
+    const nativeModule = parseModule(files).module;
+    assert.deepEqual(ids, nativeModule.entities.item_kinds.map(row => row.id));
+    await dialog.locator("input[name=search]").fill("itm_bread");
+    await dialog.locator("[name=count]").fill("29");
+    assert.equal(await dialog.locator("button[type=submit]").isDisabled(), true);
+    await dialog.locator("[name=count]").fill("2");
+    await dialog.locator("[name=slot]").selectOption("9");
+    await dialog.locator("button[type=submit]").click();
+    const preview = page.locator(".inventory-action-preview");
+    await preview.waitFor();
+    assert.match(await preview.innerText(), /#9/);
+    assert.match(await preview.innerText(), /#0/);
+    assert.equal(await page.locator("#undo-action").isDisabled(), true);
+    await preview.locator("[data-on-click=inventoryApplyPreview]").click();
+    await page.locator(".inventory-heading").getByText(/4 occupied records/).waitFor();
+    await page.locator("#undo-action").click();
+    await page.locator(".inventory-heading").getByText(/2 occupied records/).waitFor();
+    await page.locator("#redo-action").click();
+    await page.locator(".inventory-heading").getByText(/4 occupied records/).waitFor();
+    const download = page.waitForEvent("download");
+    await page.locator("#export-save").click();
+    const checked = verifySaveRoundTrip(await readFile(await (await download).path()), nativeModule);
+    assert.equal(checked.equal, true);
+    for (const slot of [0, 9]) assert.equal(checked.parsed.game.troops[0].inventory.inventory_items[slot].item_kind_id, 121);
   } finally { await browser.close(); }
 });
