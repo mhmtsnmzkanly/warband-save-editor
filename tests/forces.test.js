@@ -36,3 +36,12 @@ test("transfer review separates unassigned, unresolved and unchanged owners with
   castle.ownerIndex = 0;
   assert.equal(review().reason, "same");
 });
+
+import { savedPartyIndex } from "../src/js/game/resolvers/characters.js";
+test("resolve a field party by unique active ID, independently of storage order", () => {
+  const rows = [{ present: false, id: 1 }, { present: true, id: 2 }, { present: true, id: 1 }];
+  assert.equal(savedPartyIndex(rows, 1), 2);
+  assert.equal(savedPartyIndex(rows, 0), -1);
+  rows[0].present = true;
+  assert.equal(savedPartyIndex(rows, 1), -1);
+});

@@ -116,10 +116,15 @@ export function createCharacterResolver(context) {
     let ledParty = { status: ledPartySlot.status, value: undefined };
     if (ledPartyRaw === -1) ledParty = { status: UNKNOWN, value: undefined, reason: "Native no-party sentinel." };
     else if (Number.isSafeInteger(ledPartyRaw) && ledPartyRaw >= 0) {
-      const record = snapshot.game.parties?.items?.[ledPartyRaw];
-      ledParty = record?.present === true
-        ? { status: gate.conditional ? CONDITIONAL : RESOLVED, value: { index: ledPartyRaw, symbolicId: snapshot.module.entities.parties?.[ledPartyRaw]?.id ?? null } }
-        : { status: record?.present === false ? UNAVAILABLE : INVALID_REFERENCE, value: undefined, reason: record?.present === false ? "Referenced party record is absent." : "Party index is outside the save party collection." };
+      const parties = snapshot.game.parties?.items ?? [];
+      const index = savedPartyIndex(parties, ledPartyRaw);
+      const record = parties[index];
+      ledParty = record
+        ? { status: gate.conditional ? CONDITIONAL : RESOLVED, value: {
+          index, id: ledPartyRaw, name: record.name?.value,
+          symbolicId: snapshot.module.entities.parties?.[ledPartyRaw]?.id ?? record.party_id?.value ?? null,
+        } }
+        : { status: INVALID_REFERENCE, value: undefined, reason: "No unique active party has the referenced ID." };
     }
     const reputationSlot = resolveSlotFromProfile(context, troop, "troop", "lordReputationType", { capabilityId: "relationships.character-pair" });
     const reputationRaw = reputationSlot.status === RESOLVED ? n(reputationSlot.value) : undefined;
@@ -203,4 +208,15 @@ export function createCharacterResolver(context) {
   }
 
   return Object.freeze({ getCharacter, query });
+}
+
+// Dynamic parties can be serialized in a different order from their game IDs.
+export function savedPartyIndex(parties, id) {
+  let match = -1;
+  for (let i = 0; i < parties.length; i++) {
+    if (!parties[i]?.present || parties[i].id !== id) continue;
+    if (match !== -1) return -1;
+    match = i;
+  }
+  return match;
 }
