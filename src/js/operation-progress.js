@@ -9,8 +9,10 @@ export function createOperationProgress(panel, t) {
       update({ phase, section, done, total }) {
         if (active !== job) return;
         const title = t("progress." + phase);
-        const key = "progress." + section;
-        const name = section ? (t(key) === key ? section.replaceAll("_", " ") : t(key)) : "";
+        const table = phase === "module" ? section?.replace(/\.txt$/, "").replace(/^item_kinds1$/, "item_kinds") : section;
+        const key = "progress." + table;
+        const translated = table ? t(key) : "";
+        const name = translated === key ? section : translated;
         label.textContent = [title, name, Number.isFinite(done) ? (total == null ? done : `${done} / ${total}`) : ""].filter(Boolean).join(" · ");
       },
       cancel() {

@@ -119,3 +119,21 @@ test("offline raw search verifies both fixtures and rejects ambiguous and over-b
     assert.deepEqual(copy, bytes);
   }
 });
+
+test("progress translates module filenames and reports actual completed rows", async () => {
+  const { createOperationProgress } = await import("../src/js/operation-progress.js");
+  const { translate } = await import("../src/js/i18n.js");
+  const { SUPPORTED_OPTIONAL_MODULE_FILES } = await import("../src/js/module.js");
+  const label = {}, cancel = {addEventListener() {}};
+  const panel = {querySelector: selector => selector === "output" ? label : cancel};
+  for (const language of ["en", "tr"]) {
+    const job = createOperationProgress(panel, key => translate(key,language))("module");
+    for (const section of [...REQUIRED_MODULE_FILES,...SUPPORTED_OPTIONAL_MODULE_FILES]) {
+      job.update({ phase:"module", section, done:16, total:120 });
+      assert.doesNotMatch(label.textContent,/\.txt|\.ini|progress\./);
+      assert.match(label.textContent,/16 \/ 120/);
+    }
+    job.update({ phase:"module",section:"item_kinds1.txt",done:32,total:620 });
+    assert.match(label.textContent,language === "tr" ? /Eşyalar/ : /Item kinds/);
+  }
+});
