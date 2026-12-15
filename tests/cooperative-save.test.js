@@ -38,3 +38,20 @@ for (const [folder, path] of [
   assert.equal(counts.read, result.parsed.game.troops.length);
   assert.equal(counts.write, counts.read);
 });
+
+test("worker cache shares table data while keeping session metadata separate and evicting by size", async () => {
+  const { createModuleAnalysisCache, estimateModuleBytes } = await import("../src/js/module-analysis-cache.js");
+  const rows = [{ flags: 16n, name: "player" }];
+  const result = { troops: rows, entities: { troops: rows } };
+  const bytes = await estimateModuleBytes(result, () => {});
+  const cache = createModuleAnalysisCache({ maxBytes: bytes });
+  assert.equal(cache.set("a", result, bytes), true);
+  const first = cache.get("a");
+  first.metadata = "local";
+  assert.equal(cache.get("a").metadata, undefined);
+  assert.equal(cache.get("a").troops, rows);
+  assert.equal(cache.set("oversized", result, bytes + 1), false);
+  cache.set("b", result, bytes);
+  assert.equal(cache.get("a"), null);
+  assert.equal(cache.byteLength, bytes);
+});

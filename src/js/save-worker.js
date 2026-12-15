@@ -1,3 +1,4 @@
+import { estimateModuleBytes } from "./module-analysis-cache.js";
 import { createCheckpoint, readSaveSections, writeSaveSections, verifySaveSections } from "./cooperative-save.js";
 import { MAX_SAVE_FILE_BYTES, parseSavedGame, parseSavedGameWithoutModule, serializeSavedGame, verifySaveRoundTrip } from "./save.js";
 import { validateGameModel } from "./validation.js";
@@ -29,7 +30,8 @@ self.addEventListener("message", async ({ data }) => {
       // WMMX exposes resolver functions and is reconstructed on the main thread.
       delete module.metadata;
       delete module.dictionary;
-      self.postMessage({ id, ok: true, module, fingerprint });
+      const cacheBytes = await estimateModuleBytes(module, checkpoint);
+      self.postMessage({ id, ok: true, module, fingerprint, cacheBytes });
       return;
     }
     if (type === "open-raw") {

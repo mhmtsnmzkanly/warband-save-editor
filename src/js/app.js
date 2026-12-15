@@ -801,14 +801,13 @@ async function analyzeModuleFiles(texts, { metadataText = null, generation = ++m
       if (!response.ok) throw new Error(response.error?.message ?? "Module analysis failed in the worker.");
       if (response.fingerprint !== fingerprint) throw new Error("Module changed while it was being analyzed; retry the module selection.");
       module = response.module;
-      moduleAnalysisCache.set(cacheKey, module);
+      moduleAnalysisCache.set(cacheKey, module, response.cacheBytes);
     }
     if (generation !== moduleAnalysisGeneration) return { ok: false, stale: true, missing: [], module: null };
     const sourceMetadataText = Object.entries(files).find(([name]) => name.toLowerCase().endsWith(".wmmx"))?.[1] ?? null;
     module.metadata = sourceMetadataText === null ? null : parseWmmx(sourceMetadataText, module.entities);
     module.dictionary = createModuleDictionary({ entities: module.entities, metadata: module.metadata, moduleName: module.settings?.module_name ?? null, generatedDictionary: module.unifiedDictionary });
     module.fingerprint = fingerprint;
-    if (module.unifiedDictionary?.module) module.unifiedDictionary.module.fingerprint = fingerprint;
     return { ok: true, stale: false, missing: [], module, metadata: module.metadata, files };
   } catch (error) {
     if (generation !== moduleAnalysisGeneration || error?.name === "AbortError") return { ok: false, stale: true, missing: [], module: null };
@@ -3876,8 +3875,13 @@ function refreshModuleInspectorDictionary({ resetOverrides = false } = {}) {
     moduleDictionaryOverrideHistoryIndex = 0;
     importedModuleDictionary = null;
   }
-  moduleInspectorDictionary = activeModule ? createGeneratedModuleDictionary({ parsedModule: activeModule, wmmxMetadata: activeModule.metadata, overrides: moduleDictionaryOverrides }) : importedModuleDictionary;
-  renderModuleIntelligence();
+  if (!activeModule) moduleInspectorDictionary = importedModuleDictionary;
+  else if (!moduleDictionaryOverrides.length && activeModule.unifiedDictionary) {
+    moduleInspectorDictionary = activeModule.unifiedDictionary;
+  } else {
+    moduleInspectorDictionary = createGeneratedModuleDictionary({ parsedModule: activeModule, wmmxMetadata: activeModule.metadata, overrides: moduleDictionaryOverrides });
+  }
+  if (document.querySelector("#tools-dialog").open) renderModuleIntelligence();
 }
 function setModuleIntelligenceStatus(message) {
   const status = document.querySelector("#module-intelligence-status");
