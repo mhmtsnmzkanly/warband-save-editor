@@ -2,7 +2,7 @@
 
 **2026-12-15 · 06** [Diplomacy record evidence](86-inventory-amount-capacity-review.md) covers plain merchandise matching an unchanged saved example. Other mod tables, modified variants, extra capacity and in-game persistence remain open.
 
-**2026-12-15** Opening samples are in MASTER_PROGRESS. Peak CPU on Big Diff reopen was inconsistent. Big Diff cancellation reached the next frame in 61.7 ms in a separate run. Some module tables still use synchronous analysis.
+**2026-12-15** Opening samples are in MASTER_PROGRESS. Peak CPU on Big Diff import and reopen varied across runs. Big Diff cancellation reached the next frame in 61.7 ms in a separate run. Some module tables still use synchronous analysis.
 
 **2026-12-15** Three offline Chromium cases passed together. Dropping a changed Native save preserved both earlier SHA-256 digests. Delayed open and export callbacks left the latest selection, status and versions intact. Dirty navigation retained 450 on quota failure. No game load performed.
 
@@ -253,6 +253,8 @@ Save Comparison Tool reports and hand-edited saves are parser evidence only; the
 **OE-11 official terms recheck (2026-12-11):** TaleWorlds’ [Warband page](https://www.taleworlds.com/en/Games/Warband) still identifies 1.174 as the latest stable version and describes the Module System as tools for creating modules; it does not state 1.171 redistribution terms. The [current Mod Tools agreement](https://www.taleworlds.com/en/static/mtla) remains explicitly for Bannerlord and does not establish Warband 1.171 rights. A public search for a NativeCoop 0.0.91 paired save did not locate an exact save/module pair; results were general save-location references or project installation material. No matching campaign artifact, runtime access or applicable rights evidence was found. OE-10/OE-11 remain OPEN; this is an evidence search, not a legal conclusion.
 
 OE-04 update, 2026-12-15. For Native sg00.sav repeat the USER_GUIDE direct roster example in a copy. Check zero face seeds in battle, troop counts, XP, wages, party limit and reload after a day. Capture separate before/after saves for natural recruitment and paid promotion, including a wounded group, a final member and a prisoner row. Offline binary replay passed. Engine behavior remains open.
+
+OE-01 · CLI comparison now supports [a third control save](67-campaign-fixture-collection.md#compare-a-transition-with-an-unmodified-branch) and separate WMMX and required module digests. Synthetic data exercises grouping and ambiguous identity handling only. The real before/after/control series remains missing.
 
 OE-01 diplomacy, 2026-12-15. Native 1.171 module_scripts.py lines 45115–45149 read engine relations first, then slots 120 and 130 plus target index minus fac_player_supporters_faction. The editor reports directional day counters and signs as indications only. diplomacy_start_war_between_kingdoms (24852 onward) changes relations, policy, event log, AI timing, counters, notifications, notes and sometimes quest state. No verified deferred trigger found. Capture Native Swadia and Vaegirs at peace, immediately after a declaration, then a day later, plus an unchanged time control. Repeat across an active truce. Compare both factions, player ties, timers, quest state and log entries. No declaration is emitted by the editor.
 

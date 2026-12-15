@@ -84,7 +84,7 @@ Imported dictionary JSON is for inspection only. Check the fingerprint and entit
 
 ## Add item
 
-Open **Inventory & Equipment → Add item**. Search by name, symbol, index or category. Browse all definitions with Previous and Next. Choose a modifier, count and first empty bag slot, then preview the changes and choose Apply. Additional copies use the next eligible slots in ascending order. Occupied slots are never overwritten. Use Undo, Redo or Export Save as usual.
+Open **Inventory & Equipment → Add item**. Search by name, symbol, index or category. Category search accepts translated labels, including “Yiyecek” in Turkish. Browse all definitions with Previous and Next. Choose a modifier, count and first empty bag slot, then preview the changes and choose Apply. Additional copies use the next eligible slots in ascending order. Occupied slots are never overwritten. Use Undo, Redo or Export Save as usual.
 
 Use the first 30 bag slots with verified Native player mappings. For the matching Diplomacy 4.litdum 1.7 tables, choose **Only items with matching examples**. This permits plain merchandise observed in other troop inventories even when the full Native inventory view is unavailable. Other modifiers and Native transfers remain locked. Test exported copies separately in game. The catalog remains searchable for other modules. Special-purpose entries and uncertain defaults have a reason beside the preview control. Count means separate copies, not remaining uses or ammunition.
 

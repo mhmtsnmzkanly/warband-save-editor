@@ -7,21 +7,23 @@ Yerel çalışma dalı `main`. Başlangıç ve son uzak kontrol `ae18a10`. Gönd
 | 01 | Açılış ve lisans kontrolleri ayrıldı. Ekran görüntüleri test klasöründe. Derleme ve çekirdek testleri Pages ayarından bağımsız. Depoda Pages etkin görünmüyordu. | 19605aa, c0a63b1, e5754a8, 3df2a69 |
 | 02 | Dosya bırakma, oturum değişimi, gezinme, iptal, kota hatası ve gecikmiş Worker yanıtları sınandı. A’nın iki sürümünün özeti korundu. B’de 280 ve 450 ayrı sürümlerde kaldı. | 7ec9313, 4e6eac0, 7d3cfdb, 8e82a1a |
 | 03 | Tekilleştirme, kesintili taşıma, sürüm bağlama, silme ve tarayıcı yeniden başlatma çevrimdışı sınandı. | d7b38d3, f9eff89, 1b4a162, 5272e95 |
-| 04 | Aşamalı okuma, doğrulama, önbellek ve iptal. Aşağıdaki ölçümler farklı çalıştırmalardır. Bazı tabloların analizi tek adımda kalıyor. | fcc8735, 6d24986, 03dbabb, c7326c0, aa17eb3, 2b16f92, e383a65, 65f793a, 52eda49, db305a7, e767a08, 446a41e, e49a04e, e906e79 |
+| 04 | Satır sayılı modül okuma, doğrulama, önbellek ve iptal. Aşağıdaki ölçümler farklı çalıştırmalardır. Bazı tabloların analizi tek adımda kalıyor. | fcc8735, 6d24986, 03dbabb, c7326c0, aa17eb3, 2b16f92, e383a65, 65f793a, 52eda49, db305a7, e767a08, 446a41e, e49a04e, e906e79, 9f2445c, ea15699 |
 | 05 | Eşya kimliği uyuşmazlığında 57 yeteneğin 41’i açık kaldı. JSON özeti ve kimlik sırası denetlendi. | 8d51ca4, ad9ec6a |
-| 06 | Native ve Big Diff katalogları 620 ve 1.035 kimlikle karşılaştırıldı. Sekiz kategoride ekleme, geri alma ve tekrar okuma doğrulandı. Big Diff’te sade ticari örnekle iki kopya ekleme ve dışa aktarma geçti. Yığın miktarı ve ek kapasite açık. | 9b26a48, 862b7e4, f4d4e20, a28d0d7, 777dd9c, d8bd5b1 |
+| 06 | Native ve Big Diff katalogları 620 ve 1.035 kimlikle karşılaştırıldı. Sekiz kategoride ekleme, geri alma ve tekrar okuma doğrulandı. Big Diff’te sade ticari örnekle iki kopya ekleme ve dışa aktarma geçti. Yığın miktarı ve ek kapasite açık. | 9b26a48, 862b7e4, f4d4e20, a28d0d7, 777dd9c, d8bd5b1, 8c13478 |
 | 07 | Native’de 10 milis ekleme, 4 asker terfisi, tümünü terfi ettirme, yaralı sınırı ve kapasite sınandı. Doğrudan düzenleme ücret almıyor. Oyun içi görünüm ve deneyim kuralları açık. | 5d98644, 8caa1a0, 85f08d5, 5a67c81, 0eecdc8 |
-| 08 | Karşılıklı sayaçlar, lord, saha partisi, mülk ve garnizonlar. Harlaus → saha partisi → geri ve Harlaus → Praven → geri yollarında seçim ve arama korundu. Savaş ve devir yalnızca inceleme aşamasında. | 4411ff3, c7f045b, 7f1545e, a55f0b7, 230da44, f2e1716 |
+| 08 | Karşılıklı sayaçlar, lord, saha partisi, mülk ve garnizonlar. Harlaus → saha partisi → geri ve Harlaus → Praven → geri yollarında seçim ve arama korundu. Savaş ve devir yalnızca inceleme aşamasında. | 4411ff3, c7f045b, 7f1545e, a55f0b7, 230da44, f2e1716, e3c0d46, cebc64e |
 | 09 | Çevrimdışı iki kayıt, ekmek, asker, terfi, mülk, dışa aktarma ve tekrar açma. Türkçe, klavye, 390 piksel diyalog, uzun ad ve iki tema. | 124cac0, ee6f428, 2ddb991 |
 
 ## Doğrulama kapsamı
 
-- **316/316 tek seri koşuda geçti.** Uygulama `f2e1716`, testler `d949046`. Atlanan, başarısız veya iptal edilen test yok. `npm run build` ardından `nice -n 8 node --max-old-space-size=1408 --test --test-concurrency=1 tests/*.test.js` çalıştı. 1.443,69 saniye, en yüksek süreç RSS’i 1.197.036 KiB. İptalden sonraki ilk ekran yenilemesi Native’de 63,5 ms, Big Diff’te 12,3 ms sürdü. Testler oyun motorunu çalıştırmadı.
+- **Son kod `ea15699` ile 320/320 tek koşuda geçti.** `npm run build` ve ardından `nice -n 8 node --max-old-space-size=1408 --test --test-concurrency=1 tests/*.test.js`. Atlanan, başarısız veya iptal edilen test yok. Süre 1.475,49 saniye, en yüksek süreç RSS’i 1.260.916 KiB. İptalden sonraki ilk ekran yenilemesi Native’de 7,7 ms, Big Diff’te 8,3 ms sürdü. Bu değerler tüm tarayıcı süreçlerinin toplam belleğini veya arka plan işleminin kapanma süresini göstermiyor.
+
+- **Önceki sürümde 316/316 tek seri koşuda geçti.** Uygulama `f2e1716`, testler `d949046`. Atlanan, başarısız veya iptal edilen test yok. `npm run build` ardından `nice -n 8 node --max-old-space-size=1408 --test --test-concurrency=1 tests/*.test.js` çalıştı. 1.443,69 saniye, en yüksek süreç RSS’i 1.197.036 KiB. İptalden sonraki ilk ekran yenilemesi Native’de 63,5 ms, Big Diff’te 12,3 ms sürdü. Testler oyun motorunu çalıştırmadı.
 
 - `f2e1716` üzerinde 315/316 geçti. 1.561,76 saniye, en yüksek süreç RSS’i 1.189.072 KiB. WMMX’li Big Diff açılışında 10 saniyelik bekleme doldu. Aynı test değişiklik olmadan ayrı çalıştırmada 14,38 saniyede geçti (224.992 KiB). `d949046` yalnızca bu yükleme için sınırı 20 saniyeye çıkardı. Aynı uyarı sayısı deseni ve alan adı denetimleri korundu. Tekil test yeniden geçti (8,23 saniye).
 
 - **Önceki sürüm e906e79, 313/313 tek koşuda geçti.** Hata, atlama ve iptal yok. `npm run build` ardından `nice -n 8 node --max-old-space-size=1408 --test --test-concurrency=1 tests/*.test.js` çalıştı. Duvar süresi 1.296,33 saniye, en yüksek süreç RSS’i 1.157.128 KiB. Bu değer aynı anda çalışan süreçlerin toplamı değildir. İptal yanıtı Native’de 16 ms, Big Diff’te 10,1 ms. Tarayıcı kontrolleri doğrudan `file://` ile çalıştı.
-- `dist/index.html` SHA-256 `28b0747986188d7099ce617af978c7359027aeb0d7aa5419db5a56416013beff`. Üretilen dosya Git takibi dışında. Kaynak değişmediği sürece `npm run build` ile yeniden oluşturulabilir.
+- `dist/index.html` SHA-256 `20dcff0dac8d28f8344d601c18741c6d860683a050db002097d352b1a67423da`. Üretilen dosya Git takibi dışında. Kaynak değişmediği sürece `npm run build` ile yeniden oluşturulabilir.
 
 - İlk tam seri koşu 312/312 geçti. 1.324,44 saniye, en yüksek süreç RSS’i 1.158.828 KiB. Bu koşudaki tarayıcılar 2ddb991 derlemesini kullandı. Kaynak testlerine koşu sırasında iki yeni kontrol eklendi.
 - e49a04e derlemesiyle yapılan ayrı kontrolde seçilen 14 test geçti. 127,68 saniye, en yüksek süreç RSS’i 459.736 KiB. İptalden sonraki ilk ekran yenilemesi Native’de 16,2 ms, Big Diff’te 61,7 ms. Bu değerler ayrı koşuların toplamı değildir.
@@ -34,6 +36,18 @@ Yerel çalışma dalı `main`. Başlangıç ve son uzak kontrol `ae18a10`. Gönd
 `tests/fixtures/native_sav_and_module/sg00.sav` ve eşleşen Native modülüyle bağımsız bir kopya kullanın. Ekmek ekleyin, 10 Svadya milisinin 4’ünü avcı yapın. Kopyayı oyunda açınca bir adet daha ekmek, altı milis ve dört avcı beklenir. Savaşta görünümleri, sonraki gün ücretleri ve yeni kayıt sonrası askerleri karşılaştırın. Savaş ilanı ve mülk devri için OE-01’deki ayrı oyun kayıtları gerekiyor. Oyundaki geçişler, editörün dosyayı yeniden okuyabilmesiyle doğrulanamaz.
 
 ## Ayrı çalıştırmalar ve geliştirme notları
+
+**2026-12-15 · 04, 06, 08, 09** Zorunlu modül tablolarında ve isteğe bağlı betik kayıtlarında satır sayıları ve iptal sınandı. Native ilk açılış tepe yükü %229’dan %139’a indi. Big Diff ilk açılışında %198 başlangıç değerine karşı %240 ve %207 ölçüldü. Bu iki koşuda yoğun süre 6037 ms’den 3086 ve 2594 ms’ye indi. Sabit bir tepe yükü garanti edilemiyor.
+
+| Ayrı çalıştırma | Sonuç | Saniye | KiB |
+|---|---:|---:|---:|
+| Modül ve WMMX kodlaması ile içerik özetleri | 10/10 | 26,37 | 727440 |
+| Kontrol kaydı dahil karşılaştırma | 12/12 | 31,73 | 697052 |
+| Türkçe çevrimdışı eşya ve asker seçimi | 1/1 seçili | 13,67 | 133816 |
+| Çeviri, katalog ve envanter | 21/21 | 61,97 | 601548 |
+| Modül, satır ilerlemesi ve kayıt | 78/78 | 174,38 | 1160980 |
+
+[Kontrol kaydıyla karşılaştırma](67-campaign-fixture-collection.md#compare-a-transition-with-an-unmodified-branch) sentetik farklarla sınandı. Oyun içi savaş veya devir için henüz eşleşen kayıt serisi yok.
 
 **2026-12-15 · 06–08** Chromium ve Node testleri ayrı gruplarda, tek işlem sırasıyla çalıştı. Süre ve en yüksek süreç RSS’i aşağıda.
 
@@ -528,5 +542,11 @@ Run `node scripts/measure-open.mjs native` then `node scripts/measure-open.mjs b
 | e906e79 | Native | Reopen | 4153 | 32 | 132 | 1371 | 737 | 4 | 354 |
 | e906e79 | Big Diff | Import | 7177 | 56 | 184 | 2931 | 847 | 5 | 434 |
 | e906e79 | Big Diff | Reopen | 4827 | 37 | 221 | 1187 | 881 | 3 | 403 |
+| ea15699 | Native | Import | 4239 | 36 | 139 | 1185 | 616 | 3 | 283 |
+| ea15699 | Native | Reopen | 3179 | 28 | 130 | 985 | 765 | 3 | 266 |
+| ea15699 | Big Diff | Import | 10565 | 78 | 240 | 3086 | 865 | 3 | 717 |
+| ea15699 | Big Diff | Reopen | 6758 | 50 | 148 | 1814 | 892 | 3 | 399 |
+| ea15699 repeat | Big Diff | Import | 9338 | 62 | 207 | 2594 | 831 | 4 | 412 |
+| ea15699 repeat | Big Diff | Reopen | 7839 | 48 | 102 | 2295 | 901 | 5 | 677 |
 
 The first Big Diff import at 2b16f92 returned an impossible 3507% CPU reading on a four-core machine. The repeat above includes both modes. The longest observed stalls and aggregate busy time fell in both runs. Peak CPU on Big Diff reopen varied and exceeded baseline in the repeat. Native took longer. These shared-host samples cannot establish a fixed CPU ceiling. The cancellation test at 2b16f92 measured 12.5 ms for Native. Big Diff cancellation still needs a separate measurement.
