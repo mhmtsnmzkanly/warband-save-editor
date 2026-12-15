@@ -71,3 +71,5 @@ Use the same browser profile and storage location when reopening the standalone 
 
 **Change module** on a saved game changes its binding without altering either save file.
 **Manage modules** lists the saves using the selected version before removal. Choose a replacement for all listed saves or explicitly select **Inspect without a module**. Cancel keeps every link intact. To remove a missing binding, use **Change module** beside the affected save.
+
+Attaching different tables or WMMX to an open save links only that entry to the new version. Other saves keep their earlier version.

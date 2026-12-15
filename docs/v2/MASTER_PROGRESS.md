@@ -1,3 +1,5 @@
+**2026-12-15** Attaching tables or WMMX now persists an independent module version. WMMX attachment and raw export followed by module attachment passed together in 38.14 seconds.
+
 **2026-12-15** Module management shows linked saves and requires explicit reassignment or detachment before removing a used version. The transaction rejects changed link sets. Five translation and library checks passed in 13.52 seconds.
 
 **2026-12-15** Offline Chromium with a persistent test profile reopened the standalone HTML after a full browser restart. One independently stored module served A and B, and B reopened after reload. Two library tests passed in 11.52 seconds.

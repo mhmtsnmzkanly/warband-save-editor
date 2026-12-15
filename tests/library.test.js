@@ -163,3 +163,28 @@ test("one standalone module survives a browser restart and serves two offline sa
     await rm(profile, { recursive: true, force: true });
   }
 });
+
+test("attaching WMMX creates a new version and leaves the previous module available", async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const page = await browser.newPage({ offline: true });
+    const folder = resolve("tests/fixtures/native_sav_and_module");
+    await page.goto(pathToFileURL(resolve("dist/index.html")).href);
+    await page.locator("#module-files-manual").setInputFiles(REQUIRED_MODULE_FILES.map(name => resolve(folder, name)));
+    await page.locator(".statusbar").getByText(/Module ready/).waitFor();
+    await page.locator("#save-file").setInputFiles(resolve(folder, "sg00.sav"));
+    await page.locator("#add-save-entry").click();
+    await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+    await page.locator("#module-metadata-file").setInputFiles(resolve(folder, "Native.wmmx"));
+    await page.waitForFunction(() => document.querySelector("#select-module-metadata").textContent.includes("Replace"));
+    await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+    await page.reload();
+    await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+    await page.locator("#save-version-select").selectOption("library");
+    await page.locator("#stored-module option").filter({ hasText: "WMMX" }).waitFor({ state: "attached" });
+    assert.equal(await page.locator("#stored-module option").count(), 3);
+    await page.locator("#saved-game-list button").filter({ hasText: "Change module" }).click();
+    await page.locator("#module-dialog[open]").waitFor();
+    assert.match(await page.locator("#module-source option:checked").innerText(), /WMMX/);
+  } finally { await browser.close(); }
+});

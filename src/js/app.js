@@ -18,7 +18,7 @@ import { generateWmmxFragments } from "./wmmx-generator.js";
 import { createBindingDialog, createModulePicker } from "./module-library-ui.js";
 import { createSaveHistory, createSwitchGuard } from "./save-navigation.js";
 import { applyTextDictionary, translate } from "./i18n.js";
-import { cloneBytes, deleteSaveRecord, getSaveRecord, listSaveRecords, migrateLegacySaves, putSaveRecord, saveModifiedVersion } from "./library.js";
+import { changeModuleBindings, storeModule, cloneBytes, deleteSaveRecord, getSaveRecord, listSaveRecords, migrateLegacySaves, putSaveRecord, saveModifiedVersion } from "./library.js";
 import { gameProfileRegistry } from "./game/profiles/index.js";
 import { createResolverContextManager } from "./game/resolvers/context.js";
 import { createInventoryResolver } from "./game/resolvers/inventory.js";
@@ -1134,77 +1134,73 @@ function resetToLibrary(pushHistory = true) {
   refreshSavedLibraryUI();
 }
 
-async function readModuleFiles(files, selectedModuleName = null) {
-  if (!files.length) return;
-  if (!await confirmSwitch(editorSession)) return;
-  const generation = beginModuleAnalysisRequest();
+async function attachModule(texts, moduleName, generation) {
+  const result = await analyzeModuleFiles(texts, { generation });
+  if (result.stale) return;
+  if (!result.ok) throw new Error(`Module folder is missing: ${result.missing.join(", ")}`);
+  const moduleFiles = result.files;
+  const metadataText = Object.entries(moduleFiles).find(([name]) => name.endsWith(".wmmx"))?.[1] ?? null;
+  const record = activeSaveRecord;
+  if (record) {
+    const moduleId = await storeModule(moduleName, moduleFiles, metadataText);
+    if (generation !== moduleAnalysisGeneration) return;
+    if (moduleId !== record.moduleId) {
+      await changeModuleBindings({ previousId: record.moduleId, targetId: moduleId, saveIds: [record.id] });
+      const entries = await listSaveRecords();
+      if (generation !== moduleAnalysisGeneration) return;
+      savedRecords = entries;
+    }
+    Object.assign(record, { moduleName, moduleId, moduleFiles, metadataText });
+    refreshSavedLibraryUI();
+  }
   closeInspectorWindows();
+  resolverContextManager.clear();
+  activeModule = result.module;
+  activeModuleFiles = moduleFiles;
+  activeMetadataText = metadataText;
+  activeRawInterpretation = null;
+  activeProfileEvaluation = null;
+  refreshModuleInspectorDictionary({ resetOverrides: true });
+  const metadata = document.querySelector("#select-module-metadata");
+  metadata.hidden = false;
+  metadata.textContent = translate(activeModule.metadata ? "toolbar.replaceMetadata" : "toolbar.selectMetadata");
+  store.set("moduleName", moduleName);
+  store.set("moduleReady", true);
+  store.set("status", `Module loaded: ${moduleName}.`);
+  addDiagnostic("info", `Module loaded: ${moduleName}.`);
+  refreshPlayerViewModel();
+  if (saveBytes) parseLoadedSave();
+  else updateEditorControls();
+}
+
+async function readModuleFiles(files, selectedModuleName = null) {
+  if (!files.length || !await confirmSwitch(editorSession)) return;
+  const generation = beginModuleAnalysisRequest();
   try {
     const texts = new Map();
-    const selectedFiles = selectModuleFiles(files);
-    for (let i = 0; i < selectedFiles.length; i += 1) {
-      const file = selectedFiles[i];
+    for (const file of selectModuleFiles(files)) {
       const name = file.name.toLowerCase();
       texts.set(name, decodeModuleText(name, new Uint8Array(await file.arrayBuffer())));
+      if (generation !== moduleAnalysisGeneration) return;
     }
-    const result = await analyzeModuleFiles(texts, { generation });
-    if (result.stale) return;
-    if (!result.ok) throw new Error(`Module folder is missing: ${result.missing.join(", ")}`);
-    resolverContextManager.clear();
-    activeModule = result.module; activeModuleFiles = Object.fromEntries(texts); activeRawInterpretation = null;
-    refreshModuleInspectorDictionary({ resetOverrides: true });
-    activeProfileEvaluation = null;
-    activeMetadataText = [...texts].find(([name]) => name.endsWith(".wmmx"))?.[1] ?? null;
-    document.querySelector("#select-module-metadata").hidden = false;
-    document.querySelector("#select-module-metadata").textContent = translate(activeModule.metadata ? "toolbar.replaceMetadata" : "toolbar.selectMetadata");
-    const moduleName = selectedModuleName ?? files.find((file) => file.webkitRelativePath)?.webkitRelativePath.split("/")[0] ?? "Selected module";
-    store.set("moduleName", moduleName);
-    store.set("moduleReady", true);
-    if (activeSaveRecord) {
-      activeSaveRecord.moduleName = moduleName;
-      activeSaveRecord.moduleFiles = activeModuleFiles;
-      activeSaveRecord.metadataText = activeMetadataText;
-      activeSaveRecord.updatedAt = Date.now();
-      await putSaveRecord(activeSaveRecord);
-      savedRecords = await listSaveRecords();
-      refreshSavedLibraryUI();
-    }
-    store.set("status", `Module loaded: ${moduleName}.`);
-    refreshPlayerViewModel();
-    addDiagnostic("info", `Module loaded: ${moduleName}; ${[...Object.values(result.module.entities)].reduce((count, list) => count + list.length, 0).toLocaleString()} indexed entities.`);
-    if (saveBytes) parseLoadedSave();
-  } catch (error) { resolverContextManager.clear(); activeModule = null; activeModuleFiles = null; activeMetadataText = null; document.querySelector("#select-module-metadata").hidden = true; store.set("moduleReady", false); showError(error); }
+    const moduleName = selectedModuleName ?? files.find(file => file.webkitRelativePath)?.webkitRelativePath.split("/")[0] ?? "Selected module";
+    await attachModule(texts, moduleName, generation);
+  } catch (error) { if (generation === moduleAnalysisGeneration) showError(error); }
 }
 
 async function readModuleMetadataFile(file) {
   if (!activeModule) { showError(new Error("Select a module before its WMMX metadata.")); return; }
   const generation = beginModuleAnalysisRequest();
-  let metadataText;
-  let moduleFiles;
   try {
     const [selected] = selectModuleFiles([file]);
     if (!selected || !selected.name.toLowerCase().endsWith(".wmmx")) throw new Error("Choose one .wmmx metadata file.");
-    metadataText = decodeModuleText(selected.name, new Uint8Array(await selected.arrayBuffer()));
-    moduleFiles = new Map(Object.entries(activeModuleFiles ?? {}));
-    for (const existing of [...moduleFiles.keys()]) if (existing.toLowerCase().endsWith(".wmmx")) moduleFiles.delete(existing);
+    const metadataText = decodeModuleText(selected.name, new Uint8Array(await selected.arrayBuffer()));
+    if (generation !== moduleAnalysisGeneration || !await confirmSwitch(editorSession)) return;
+    const moduleFiles = new Map(Object.entries(activeModuleFiles ?? {}));
+    for (const existing of moduleFiles.keys()) if (existing.toLowerCase().endsWith(".wmmx")) moduleFiles.delete(existing);
     moduleFiles.set(selected.name.toLowerCase(), metadataText);
-  } catch (error) { showError(error); return; }
-  if (generation !== moduleAnalysisGeneration || !await confirmSwitch(editorSession)) return;
-  closeInspectorWindows();
-  const parsed = await analyzeModuleFiles(moduleFiles, { generation });
-  if (parsed.stale) return;
-  resolverContextManager.clear();
-  activeModule = parsed.module;
-  activeModuleFiles = parsed.files;
-  refreshModuleInspectorDictionary();
-  activeProfileEvaluation = null;
-  activeMetadataText = metadataText;
-  document.querySelector("#select-module-metadata").hidden = false;
-  document.querySelector("#select-module-metadata").textContent = translate("toolbar.replaceMetadata");
-  store.set("status", `WMMX metadata loaded: ${file.name}.`);
-  addDiagnostic("info", `WMMX metadata loaded: ${file.name}.`);
-  if (saveBytes) parseLoadedSave();
-  else updateEditorControls();
+    await attachModule(moduleFiles, store.get("moduleName"), generation);
+  } catch (error) { if (generation === moduleAnalysisGeneration) showError(error); }
 }
 
 document.addEventListener("dragover", (event) => {
