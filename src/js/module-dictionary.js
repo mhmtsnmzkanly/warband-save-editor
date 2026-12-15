@@ -35,3 +35,34 @@ export function createModuleDictionary({ entities = {}, metadata = null, moduleN
   });
 }
 
+
+// Only compiled rows can supply identity and ordering. Dictionaries contribute
+// explanations, even when their declared fingerprint matches the active files.
+export function compiledRows(module, namespace) {
+  return namespace === "variables" ? module?.variables : module?.entities?.[namespace];
+}
+
+export function inspectModuleSources({ module, evaluation, dictionary, imported = false }) {
+  const conflicts = [...(dictionary?.conflicts ?? [])];
+  for (const entry of evaluation?.compatibility?.mismatched ?? []) {
+    conflicts.push({ source: "profile", ...entry });
+  }
+  let identity = "unverified";
+  const fingerprint = module?.fingerprint;
+  if (imported && /^[a-f0-9]{64}$/.test(fingerprint ?? "")) {
+    identity = dictionary?.module?.fingerprint === fingerprint ? "matched" : "mismatch";
+    if (identity !== "matched") conflicts.push({ source: "json", kind: "fingerprint", expected: fingerprint, actual: dictionary?.module?.fingerprint ?? null });
+    for (const namespace of Object.keys(module.entities ?? {})) {
+      const rows = compiledRows(module, namespace);
+      if (!Array.isArray(rows) || !rows.some(row => typeof row?.id === "string")) continue;
+      const supplied = dictionary?.entities?.[namespace];
+      const index = rows.findIndex((row, i) => row?.id !== supplied?.[i]?.id || row?.index !== supplied?.[i]?.index);
+      if (index < 0 && supplied?.length === rows.length) continue;
+      identity = "mismatch";
+      conflicts.push({ source: "json", kind: "entity-order", namespace, firstDifference: index < 0 ? rows.length : index,
+        expectedCount: rows.length, actualCount: supplied?.length ?? 0 });
+    }
+  }
+  return Object.freeze({ identity, conflicts, metadata: module?.dictionary?.metadataProvider ?? createMetadataProvider(module?.metadata),
+    profile: evaluation?.profile ?? null, generated: module?.unifiedDictionary ?? null, inspected: dictionary });
+}

@@ -1,3 +1,5 @@
+**2026-12-15** Imported JSON inspection checks the declared SHA-256 and ordered entity indexes against compiled module data. Conflicts include profile and JSON discrepancies. Three source and offline UI tests passed in 25.88 seconds.
+
 **2026-12-15** Single-item mismatch reproduced with 0 of 57 capabilities enabled and retested with 41 enabled. Profile, resolver and action tests passed 28/28 in 23.40 seconds. The separate Chromium export check passed in 13.12 seconds. See 18-profile-compatibility-results.md.
 
 **2026-12-15** Module-backed reads and writes pause between record batches. Progress uses worker counts. The cancellation test measured 6.8 ms from the click to the next paint callback and edited the retained Native session. The separate Big Diff editing and export test passed in 98.33 seconds.

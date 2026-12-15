@@ -1,3 +1,4 @@
+import { compiledRows } from "../../module-dictionary.js";
 import { allowsIndependentFields } from "../profiles/capabilities.js";
 const NAMESPACE = Object.freeze({
   troops: { moduleKey: "troops", save: (game) => game?.troops },
@@ -26,7 +27,7 @@ export function getResolverSnapshot(context) {
 export function findModuleIndex(module, namespace, symbol) {
   const spec = NAMESPACE[namespace];
   if (!module || typeof module !== "object" || !spec || typeof symbol !== "string") return -1;
-  const rows = namespace === "variables" ? module?.variables : module?.entities?.[spec.moduleKey];
+  const rows = compiledRows(module, namespace === "variables" ? namespace : spec.moduleKey);
   if (!Array.isArray(rows)) return -1;
   let namespaceLookups = symbolIndexCache.get(module);
   if (!namespaceLookups) { namespaceLookups = new Map(); symbolIndexCache.set(module, namespaceLookups); }

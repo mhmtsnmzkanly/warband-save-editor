@@ -4,7 +4,7 @@ import { parseSaveHeader, validateSaveFileSize } from "./save.js";
 import { decodeModuleText, readModuleDirectory, REQUIRED_MODULE_FILES, selectModuleFiles } from "./module.js";
 import { parseWmmx } from "./wmmx.js";
 import { compareSavesInWorker, exportRawSaveInWorker, exportSaveInWorker, fingerprintModuleInWorker, parseModuleInWorker, processSaveInWorker } from "./save-worker-client.js";
-import { createModuleDictionary } from "./module-dictionary.js";
+import { createModuleDictionary, inspectModuleSources } from "./module-dictionary.js";
 import { createModuleAnalysisCacheKey } from "./module-fingerprint.js";
 import { createModuleAnalysisCache } from "./module-analysis-cache.js";
 import { createSaveWorkerModuleData } from "./save-worker-module-data.js";
@@ -571,11 +571,13 @@ document.querySelector("#module-dictionary-file").addEventListener("change", asy
   if (!file) return;
   try {
     if (file.size > MODULE_DICTIONARY_LIMITS.maxImportBytes) throw new Error("ModuleDictionary JSON exceeds the 48 MiB import limit.");
+    const source = activeModule;
     const imported = importModuleDictionary(await file.text());
+    if (activeModule !== source) throw new Error(translate("dialog.comparisonModuleChanged"));
     importedModuleDictionary = imported.dictionary;
     moduleInspectorDictionary = imported.dictionary;
     renderModuleIntelligence();
-    setModuleIntelligenceStatus(`Imported ${file.name} for inspection only; it is not applied to the active module or save.${imported.diagnostics.length ? ` ${imported.diagnostics.length} import diagnostic(s).` : ""}`);
+    if (imported.diagnostics.length) document.querySelector("#module-intelligence-status").append(` · ${imported.diagnostics.length} import diagnostic(s)`);
   } catch (error) { setModuleIntelligenceStatus(`Dictionary import failed: ${error.message}`); }
   event.target.value = "";
 });
@@ -3928,7 +3930,8 @@ function renderModuleIntelligence() {
   }
   const section = document.querySelector("#module-dictionary-section").value;
   const query = document.querySelector("#module-dictionary-search").value.trim().toLocaleLowerCase();
-  const rows = moduleDictionaryRows(dictionary, section);
+  const sources = inspectModuleSources({ module: activeModule, evaluation: activeProfileEvaluation, dictionary, imported: importedOnly });
+  const rows = section === "conflicts" ? sources.conflicts : moduleDictionaryRows(dictionary, section);
   const matches = query ? rows.filter((row) => JSON.stringify(row, (_key, value) => typeof value === "bigint" ? `${value}n` : value).toLocaleLowerCase().includes(query)) : rows;
   const shown = matches.slice(0, 100);
   output.textContent = JSON.stringify(shown, (_key, value) => typeof value === "bigint" ? { $type: "bigint", value: value.toString() } : value, 2);
@@ -3959,8 +3962,8 @@ function renderModuleIntelligence() {
   }
   document.querySelector("#module-dictionary-count").textContent = `Showing ${shown.length} of ${matches.length} matching ${section} records${matches.length > 100 ? " (first 100)" : ""}.`;
   const fingerprint = dictionary.module?.fingerprint;
-  const source = importedOnly ? "Imported dictionary · inspection only" : `Module ${dictionary.module?.name ?? "unknown"}${fingerprint ? ` · SHA-256 ${fingerprint}` : ""}`;
-  setModuleIntelligenceStatus(`${source}. ${dictionary.conflicts?.length ?? 0} conflict(s); ${dictionary.evidence?.length ?? 0} evidence record(s).`);
+  const source = importedOnly ? translate("dictionary." + sources.identity, uiLocale) : `Module ${dictionary.module?.name ?? "unknown"}${fingerprint ? ` · SHA-256 ${fingerprint}` : ""}`;
+  setModuleIntelligenceStatus(`${source}. ${sources.conflicts.length} conflict(s) · ${dictionary.evidence?.length ?? 0} evidence record(s).`);
 }
 function downloadModuleArtifact(name, contents, type) {
   const url = URL.createObjectURL(new Blob([contents], { type }));

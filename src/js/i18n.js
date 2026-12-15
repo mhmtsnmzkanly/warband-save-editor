@@ -1,5 +1,8 @@
 export const dictionaries = Object.freeze({
   tr: Object.freeze({
+    "dictionary.matched": "İçerik özeti ve kimlik sırası eşleşiyor · yalnızca inceleme",
+    "dictionary.mismatch": "Sözlük uyuşmuyor · yalnızca inceleme · çelişkilere bakın",
+    "dictionary.unverified": "Modül kimliği doğrulanmadı · yalnızca inceleme",
     "progress.class_names": "Sınıf adları",
     "progress.file": "Dosya okunuyor",
     "progress.module": "Modül hazırlanıyor",
@@ -51,6 +54,9 @@ export const dictionaries = Object.freeze({
     "switch.failed": "Kopya kaydedilemedi. Boş alanı kontrol edip tekrar deneyin.",
   }),
   en: Object.freeze({
+    "dictionary.matched": "Fingerprint and entity order match · inspection only",
+    "dictionary.mismatch": "Dictionary mismatch · inspection only · see Conflicts",
+    "dictionary.unverified": "Module identity unverified · inspection only",
     "progress.class_names": "Class names",
     "progress.file": "Reading file",
     "progress.module": "Preparing module",

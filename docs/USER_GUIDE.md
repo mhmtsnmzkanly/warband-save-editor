@@ -79,3 +79,5 @@ Attaching different tables or WMMX to an open save links only that entry to the 
 The progress area above the status bar identifies the current step. Record counts refer to the named section. During a replacement, Cancel stops the pending worker and keeps the prior editor available. Cancelling an initial parse returns to the library. Cancelling an export during verification stops the download.
 
 When the only decisive Native mismatch is a changed item index with the same row count, the warning stays visible. Independently verified fields such as player gold can remain editable. Inventory writes and item-dependent enterprise mappings stay unavailable.
+
+Imported dictionary JSON is for inspection only. Check the fingerprint and entity order result in Tools and choose Conflicts to review discrepancies. Matching labels grant no permission to edit.
