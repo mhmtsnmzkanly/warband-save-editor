@@ -290,5 +290,18 @@ test("Turkish offline controls handle a long module name, keyboard focus and nar
       assert.equal(await button.evaluate(el => document.activeElement === el), true);
       await page.setViewportSize({width:760,height:640});
     }
+    await page.locator("[data-on-click=playerInventory]").click();
+    await page.locator("#add-item").press("Enter");
+    const add = page.locator("#add-item-dialog[open]");
+    await add.locator("[name=search]").fill("yiyecek");
+    await add.locator("[name=item]").selectOption("121");
+    assert.match(await add.locator("code").innerText(), /Yiyecek/);
+    assert.equal(await add.locator("[name=modifier] option:checked").innerText(), "Sade");
+    await add.locator("[type=submit]").click();
+    const preview = page.locator(".inventory-action-preview");
+    assert.match(await preview.innerText(), /Eşya/);
+    assert.match(await preview.innerText(), /Boş/);
+    await preview.locator("[data-on-click=inventoryApplyPreview]").click();
+    await page.getByText(/alan güncellendi/).waitFor();
   } finally { await browser.close(); }
 });

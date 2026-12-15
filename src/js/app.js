@@ -2688,7 +2688,11 @@ function inventoryActionRows(plan) {
     const path = change.path.join("."), field = change.path.at(-1);
     const value = (input) => field === "item_kind_id" && input >= 0 ? (plan.actionId === "inventory.copyObserved" ? activeModule.entities.item_kinds[input]?.id : activeItemCatalog?.getByIndex(input)?.displayName) ?? `Item ${input}` : String(input);
     const slot = change.path.at(-2);
-    if (plan.details?.targets) return { path, label: `#${slot} · ${field}`, before: value(change.before), after: value(change.value) };
+    if (plan.details?.targets) {
+      const title = translate(field === "modifier" ? "add.mod" : "add." + field, uiLocale);
+      const before = field === "item_kind_id" && change.before === -1 ? translate("add.vacant", uiLocale) : value(change.before);
+      return { path, label: `#${slot} · ${title}`, before, after: value(change.value) };
+    }
     return { path, label: field === "item_kind_id" ? "Item" : field === "_1" ? "Raw field" : field === "hit_points" ? "Raw hit points" : "Modifier", before: value(change.before), after: value(change.value) };
   });
 }
@@ -2747,7 +2751,13 @@ function applyInventoryPreview() {
   if (!preview?.plan) return;
   try {
     const result = executeActionPlan({ plan: preview.plan, registry: gameActions, editor: editorSession, context: playerActionContext(), profileEvaluation: activeProfileEvaluation });
-    store.batch(() => { store.set("inventoryActionPreview", null); store.set("inventoryActionMessage", `Applied ${result.paths.length} item record field changes as one undoable edit.${result.observerErrors.length ? ` ${result.observerErrors.length} UI observer notification(s) failed after commit.` : ""}`); store.set("inventoryActionError", false); });
+    const message = translate("add.applied", uiLocale, { count: result.paths.length });
+    const warning = result.observerErrors.length ? " " + translate("add.refresh", uiLocale, { count: result.observerErrors.length }) : "";
+    store.batch(() => {
+      store.set("inventoryActionPreview", null);
+      store.set("inventoryActionMessage", message + warning);
+      store.set("inventoryActionError", false);
+    });
     refreshPlayerViewModel();
   } catch (error) {
     store.batch(() => { store.set("inventoryActionMessage", error.message); store.set("inventoryActionError", true); });

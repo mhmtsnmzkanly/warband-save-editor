@@ -28,7 +28,7 @@ function copyChanges(from, to, editor) {
 function replaceChanges(aPath, bPath, editor) {
   return [...copyChanges(aPath, bPath, editor), ...copyChanges(bPath, aPath, editor)];
 }
-export function inventoryAccess({ context, editor, profileEvaluation, paths = [] }) {
+export function inventoryAccess({ context, editor, profileEvaluation, locale, paths = [] }) {
   if (!editor) return { failures: ["Open an editable save first."] };
   const profile = profileEvaluation?.profile;
   const compatibility = profileEvaluation?.compatibility;
@@ -41,7 +41,7 @@ export function inventoryAccess({ context, editor, profileEvaluation, paths = []
   const matched = new Set(compatibility.matchedDependencies ?? []);
   for (const dependency of ["table:item_kinds", "table:troops", "symbol:troops:trp_player", "symbol:parties:p_main_party", "structure:troops", "structure:player-main-party"]) if (!matched.has(dependency)) return { failures: [`Required profile evidence '${dependency}' did not match.`] };
   for (const path of paths) if (editor.get(path) === undefined || !editor.schemaAt(path)) return { failures: [`Required save path '${path.join(".")}' is unavailable or has no schema.`] };
-  return { warnings: compatibility.state === "PARTIAL_MATCH" ? [...(compatibility.warnings ?? []), "Conditional Native inventory edit: module table order matches, but save/module provenance and script equivalence are not confirmed."] : [] };
+  return { warnings: compatibility.state === "PARTIAL_MATCH" ? [...(compatibility.warnings ?? []), translate("add.conditional", locale)] : [] };
 }
 function action(id, title, description, parameters, plan, limitations = []) {
   return { id, title, description, parameters, capabilities: ["inventory.existing-record-edits"], profileRequirements: ["native", "player.identity", "table:item_kinds"], preconditions: ["verified player identity", "matching item table", "existing item record paths"], limitations, plan };
@@ -56,7 +56,7 @@ function planAddition({ params: input, context, editor, profileEvaluation }, cop
   const observed = copyObserved ? observedBagEvidence(editor.game, context.snapshot.module, editor.dirtyPaths) : null;
   if (copyObserved && !observed) return { failures: [translate("add.blocked", input.locale)] };
   const permission = copyObserved ? { warnings: [translate("add.observed", input.locale)] }
-    : inventoryAccess({ context, editor, profileEvaluation });
+    : inventoryAccess({ context, editor, profileEvaluation, locale: input.locale });
   if (permission.failures) return permission;
   const i = copyObserved ? 0 : playerIndex(context);
   const itemIndex = slotNumber(input.itemIndex);

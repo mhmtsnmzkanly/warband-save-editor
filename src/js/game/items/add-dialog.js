@@ -14,6 +14,8 @@ export function createAddItemDialog({ t, preview }) {
   const verified = form.elements.verified;
   let examples, catalog, free, blocked, offset, matches;
 
+  const categoryLabel = id => t("add.category." + id);
+
   function check() {
     const definition = item.value ? catalog.getByIndex(Number(item.value)) : null;
     const defaults = definition && itemRecordDefaults(definition, Number(modifier.value));
@@ -28,12 +30,12 @@ export function createAddItemDialog({ t, preview }) {
     const definition = item.value && catalog.getByIndex(Number(item.value));
     modifier.replaceChildren();
     for (const option of definition?.modifiers ?? []) {
-      const row = new Option(option.name.replace(/^imod_/, "").replaceAll("_", " "), option.value);
+      const row = new Option(t("add." + option.name), option.value);
       row.disabled = (examples && option.value !== 0) || Boolean(itemRecordDefaults(definition, option.value).error);
       modifier.add(row);
     }
     modifier.value = "0";
-    dialog.querySelector("code").textContent = definition ? definition.id + " · " + definition.category.title : "";
+    dialog.querySelector("code").textContent = definition ? definition.id + " · " + categoryLabel(definition.category.id) : "";
     check();
   }
 
@@ -41,7 +43,7 @@ export function createAddItemDialog({ t, preview }) {
     item.replaceChildren();
     for (const definition of matches.slice(offset, offset + pageSize)) {
       const special = ["special", "placeholder"].includes(itemRecordDefaults(definition, 0).error);
-      const label = [definition.index, definition.displayName, definition.id, definition.category.title, special && t("add.technical")];
+      const label = [definition.index, definition.displayName, definition.id, categoryLabel(definition.category.id), special && t("add.technical")];
       item.add(new Option(label.filter(value => value !== false).join(" · "), definition.index));
     }
     if (item.options.length) item.selectedIndex = 0;
@@ -81,13 +83,13 @@ export function createAddItemDialog({ t, preview }) {
     examples = observed;
     verified.checked = false;
     dialog.querySelector("[data-observed]").hidden = !examples;
-    catalog = createItemCatalog(module);
+    catalog = createItemCatalog(module, { categoryLabel });
     if (!catalog.available) return;
     blocked = enabled ? "" : t("add.blocked");
     free = availableBagSlots(troop);
     slot.replaceChildren(...free.map(index => new Option(String(index), index)));
     category.replaceChildren(new Option(t("add.all"), "all"));
-    const categories = new Map(catalog.items.map(row => [row.category.id, row.category.title]));
+    const categories = new Map(catalog.items.map(row => [row.category.id, categoryLabel(row.category.id)]));
     for (const [id, title] of categories) category.add(new Option(title, id));
     search.value = selected?.id ?? "";
     count.value = "1";

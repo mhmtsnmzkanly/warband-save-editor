@@ -36,7 +36,7 @@ export function getItemModifiers(definition) {
   return Object.freeze(MODIFIERS.filter(({ value }) => value === 0 || (definition.allowedModifierMask & (1n << BigInt(value))) !== 0n));
 }
 
-export function createItemCatalog(module) {
+export function createItemCatalog(module, { categoryLabel } = {}) {
   const items = module?.entities?.item_kinds;
   if (!Array.isArray(items)) return Object.freeze({ available: false, items: Object.freeze([]), reason: "The selected module has no parsed item-kind table." });
   const rows = items.map((item) => Object.freeze({
@@ -50,6 +50,10 @@ export function createItemCatalog(module) {
     systemItem: item.id === "itm_no_item",
     systemStatus: item.id === "itm_no_item" ? "SOURCE_IDENTIFIED" : "UNKNOWN",
   }));
+  const labels = new Map();
+  if (categoryLabel) for (const { category } of rows) {
+    if (!labels.has(category.id)) labels.set(category.id, categoryLabel(category.id));
+  }
   const byId = new Map(rows.map((item) => [item.id, item]));
   const byIndex = new Map(rows.map((item) => [item.index, item]));
   return Object.freeze({
@@ -60,7 +64,7 @@ export function createItemCatalog(module) {
       const needle = String(query).trim().toLocaleLowerCase();
       const result = rows.filter((item) => (includeSystem || !item.systemItem)
         && (category === "all" || item.category.id === category)
-        && (!needle || `${item.displayName} ${item.id} ${item.index} ${item.category.title}`.toLocaleLowerCase().includes(needle)));
+        && (!needle || `${item.displayName} ${item.id} ${item.index} ${item.category.title} ${labels.get(item.category.id) ?? ""}`.toLocaleLowerCase().includes(needle)));
       if (sort === "index") result.sort((a, b) => a.index - b.index);
       else if (sort === "price") result.sort((a, b) => a.value - b.value || a.index - b.index);
       else result.sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { sensitivity: "base", numeric: true }) || a.index - b.index);
