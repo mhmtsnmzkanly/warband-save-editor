@@ -92,6 +92,72 @@ test("v2 Native migration survives interruption and failed writes, then shares o
   } finally { await browser.close(); }
 });
 
+async function checkCombinedEdits(page, folder) {
+  const { createHash } = await import("node:crypto");
+  const { decodeModuleText, parseModule } = await import("../src/js/module.js");
+  const { verifySaveRoundTrip } = await import("../src/js/save.js");
+  const hash = buffer => createHash("sha256").update(buffer).digest("hex");
+  const firstId = await page.locator("#save-version-select option").filter({hasText:"A.sav"}).first().getAttribute("value");
+  const original = hash(await readFile(resolve(folder,"sg00.sav")));
+  const byAction = action => page.locator('[data-on-click="' + action + '"]');
+  await byAction("playerInventory").click();
+  await page.locator("#add-item").click();
+  const item = page.locator("#add-item-dialog");
+  await item.locator("[name=search]").fill("itm_bread");
+  await item.locator("[type=submit]").click();
+  await page.locator(".inventory-action-preview [data-on-click=inventoryApplyPreview]").click();
+  await byAction("playerArmy").click();
+  const roster = page.locator("#roster-dialog");
+  await byAction("addSoldiers").click();
+  await roster.locator("[name=search]").fill("trp_swadian_militia");
+  await roster.locator("[name=amount]").fill("10");
+  await roster.locator("[type=submit]").click();
+  await byAction("promoteSoldiers").click();
+  await roster.locator("[name=target]").selectOption("40");
+  await roster.locator("[name=amount]").fill("4");
+  await roster.locator("[type=submit]").click();
+  await page.locator('[data-kingdom-section="nobility"]').first().click();
+  await page.locator(".kingdom-nobility-table .relationship-grid-row").filter({hasText:"trp_kingdom_1_lord"}).locator("button").first().click();
+  await page.locator('[data-show="kingdomNobilityActive"] [data-on-click=kingdomSelectTerritory]').first().click();
+  assert.equal(await page.locator('[data-text="selectedKingdomTerritory.name"]').innerText(), "Praven");
+  const download = page.waitForEvent("download");
+  await page.locator("#export-save").click();
+  const bytes = await readFile(await (await download).path());
+  await page.locator("#save-version-select").selectOption("library");
+  await page.locator('#switch-dialog [value="discard"]').click();
+  await page.locator("#saved-game-list article").filter({hasText:"B.sav"}).getByText("Modified").click();
+  await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
+  await byAction("playerInventory").click();
+  await page.locator(".inventory-heading").getByText(/3 occupied records/).waitFor();
+  await byAction("playerArmy").click();
+  await byAction("promoteSoldiers").click();
+  assert.match(await roster.locator("output").innerText(), /6 → 5/);
+  await page.keyboard.press("Escape");
+  const saved = await page.evaluate(async first => {
+    const read = request => new Promise((resolve,reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const db = await read(indexedDB.open("mb-warband-save-editor"));
+    const get = id => read(db.transaction("save-assets").objectStore("save-assets").get(id));
+    const a = await get(first);
+    const b = await get(document.querySelector("#save-version-select").value.split("|")[0]);
+    db.close();
+    const digest = async bytes => [...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))]
+      .map(n => n.toString(16).padStart(2,"0")).join("");
+    return [await digest(a.originalBytes), !!a.modifiedBytes, await digest(b.originalBytes), await digest(b.modifiedBytes)];
+  }, firstId.split("|")[0]);
+  assert.deepEqual(saved,[original,false,original,hash(bytes)]);
+  const files = new Map();
+  for (const name of REQUIRED_MODULE_FILES) files.set(name, decodeModuleText(name,await readFile(resolve(folder,name))));
+  const module = parseModule(files).module;
+  const check = verifySaveRoundTrip(bytes,module);
+  assert.equal(check.equal,true);
+  const game = check.parsed.game;
+  assert.deepEqual(game.parties.items[0].stacks.map(row => [row.troop_id,row.num_troops]),[[0,1],[36,6],[40,4]]);
+  assert.equal(game.troops[0].inventory.inventory_items[0].item_kind_id,121);
+}
+
 test("one standalone module survives a browser restart and serves two offline saves", async () => {
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
@@ -135,6 +201,7 @@ test("one standalone module survives a browser restart and serves two offline sa
     await page.locator("#saved-game-list article").filter({ hasText: "B.sav" }).getByText("Original").click();
     await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
     assert.equal(await page.locator('h1[data-text="fileName"]').textContent(), "B.sav");
+    await checkCombinedEdits(page, folder);
     await page.locator("#save-version-select").selectOption("library");
     await page.locator("#manage-modules").click();
     await page.locator("#module-dialog[open]").waitFor();

@@ -1,3 +1,5 @@
+**2026-12-15** Offline persistent-profile test created A and B from one Native version, restarted and refreshed, edited B with bread, ten militia and four promotions, visited Harlaus and Praven, exported and reopened Modified. Verified both originals and exported copy by SHA-256, no A modification. Three library tests passed together in 49.26 s.
+
 **2026-12-15** Transfer review covers linked villages, same owner, player, unassigned and unresolved owner. Fixed Escape handling after a search retained the open modal. The new run passed 7/7 in 32.07 s. No ownership write. See OE-01.
 
 **2026-12-15** Harlaus → Praven → owner → Back restored the selected fief, search and kingdom detail tab. Corrected a hidden owner button after the first route test failed. Force, navigation and translation tests passed together 6/6 in 22.01 s.
