@@ -11,7 +11,7 @@ const nativeDir = resolve("tests/fixtures/native_sav_and_module");
 const savePath = join(nativeDir, "sg00.sav");
 const bigDiffDir = resolve("big-diff-module");
 const bigDiffSave = resolve("tests/fixtures/sg00-big-diff-module.sav");
-const screenshots = resolve("docs/v2/screenshots/wp-02.5");
+const screenshots = resolve("test-results/screenshots/wp-02.5");
 const launchOptions = { headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ["--no-sandbox", "--disable-dev-shm-usage"] };
 
 async function loadFixture(page, moduleDir = nativeDir, selectedSave = savePath) {

@@ -10,7 +10,7 @@ const fixtureDir = resolve("tests/fixtures/native_sav_and_module");
 const nativeSave = join(fixtureDir, "sg00.sav");
 const bigDiffDir = resolve("big-diff-module");
 const bigDiffSave = resolve("tests/fixtures/sg00-big-diff-module.sav");
-const screenshotDir = resolve("docs/v2/screenshots/wp-02.3");
+const screenshotDir = resolve("test-results/screenshots/wp-02.3");
 const launchOptions = { headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ["--no-sandbox", "--disable-dev-shm-usage"] };
 async function assertViewport(page, width, height) {
   assert.deepEqual(await page.evaluate(() => ({ width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth })), { width, height, scrollWidth: width }, "management screens should not create horizontal overflow");

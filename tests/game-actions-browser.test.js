@@ -10,7 +10,7 @@ import { verifySaveRoundTrip } from "../src/js/save.js";
 const fixtureDir = resolve("tests/fixtures/native_sav_and_module");
 const bigDiffDir = resolve("big-diff-module");
 const bigDiffSave = resolve("tests/fixtures/sg00-big-diff-module.sav");
-const screenshots = resolve("docs/v2/screenshots/wp-02.4");
+const screenshots = resolve("test-results/screenshots/wp-02.4");
 const nativeModuleTexts = await Promise.all(REQUIRED_MODULE_FILES.map(async (name) => decodeModuleText(name, await readFile(join(fixtureDir, name)))));
 const nativeModule = parseModule(new Map(REQUIRED_MODULE_FILES.map((name, index) => [name, nativeModuleTexts[index]])), { metadataText: await readFile("tests/fixtures/native_sav_and_module/Native.wmmx", "utf8") }).module;
 const launchOptions = { headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ["--no-sandbox", "--disable-dev-shm-usage"] };

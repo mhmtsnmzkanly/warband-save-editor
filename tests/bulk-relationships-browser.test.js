@@ -8,7 +8,7 @@ import { decodeModuleText, parseModule, REQUIRED_MODULE_FILES } from "../src/js/
 import { parseSavedGame, verifySaveRoundTrip } from "../src/js/save.js";
 
 const fixtureDir = resolve("tests/fixtures/native_sav_and_module");
-const screenshotDir = resolve("docs/v2/screenshots/wp-03.6");
+const screenshotDir = resolve("test-results/screenshots/wp-03.6");
 const launchOptions = { headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ["--no-sandbox", "--disable-dev-shm-usage"] };
 async function openNative(page, moduleDir = fixtureDir, savePath = join(fixtureDir, "sg00.sav")) {
   const files = await Promise.all(REQUIRED_MODULE_FILES.map(async (name) => ({ name, mimeType: "text/plain", buffer: await readFile(join(moduleDir, name)) })));

@@ -7,7 +7,7 @@ import { readFile, mkdir } from "node:fs/promises";
 import { REQUIRED_MODULE_FILES } from "../src/js/module.js";
 
 const fixtureDir = resolve("tests/fixtures/native_sav_and_module");
-const screenshotDir = resolve("docs/v2/screenshots/wp-04.2");
+const screenshotDir = resolve("test-results/screenshots/wp-04.2");
 const launchOptions = { headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ["--no-sandbox", "--disable-dev-shm-usage"] };
 
 async function openNative(page, save = join(fixtureDir, "sg00.sav")) {

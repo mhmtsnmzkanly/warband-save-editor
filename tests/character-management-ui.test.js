@@ -10,7 +10,7 @@ import { parseSavedGame, serializeSavedGame } from "../src/js/save.js";
 
 const fixtureDir = resolve("tests/fixtures/native_sav_and_module");
 const savePath = join(fixtureDir, "sg00.sav");
-const screenshotDir = resolve("docs/v2/screenshots/wp-03.4");
+const screenshotDir = resolve("test-results/screenshots/wp-03.4");
 const launchOptions = { headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ["--no-sandbox", "--disable-dev-shm-usage"] };
 
 async function loadNative(page, saveFile = savePath) {

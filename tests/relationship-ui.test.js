@@ -11,8 +11,8 @@ const nativeDir = resolve("tests/fixtures/native_sav_and_module");
 const nativeSave = join(nativeDir, "sg00.sav");
 const bigDiffDir = resolve("big-diff-module");
 const bigDiffSave = resolve("tests/fixtures/sg00-big-diff-module.sav");
-const screenshotDir = resolve("docs/v2/screenshots/wp-03.2");
-const actionScreenshotDir = resolve("docs/v2/screenshots/wp-03.3");
+const screenshotDir = resolve("test-results/screenshots/wp-03.2");
+const actionScreenshotDir = resolve("test-results/screenshots/wp-03.3");
 const launchOptions = { headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ["--no-sandbox", "--disable-dev-shm-usage"] };
 
 async function loadModuleAndSave(page, moduleDir, savePath) {
