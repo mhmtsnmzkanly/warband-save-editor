@@ -435,3 +435,11 @@ Run `node scripts/measure-open.mjs native` then `node scripts/measure-open.mjs b
 | 5272e95 | Native | Reopen | 3563 | 33 | 195 | 3304 | 1409 | 3 | 1434 |
 | 5272e95 | Big Diff | Import | 7656 | 61 | 198 | 6037 | 1426 | 3 | 2856 |
 | 5272e95 | Big Diff | Reopen | 7239 | 48 | 171 | 5085 | 1549 | 3 | 3483 |
+| 2b16f92 | Native | Import | 4134 | 31 | 141 | 1565 | 593 | 2 | 749 |
+| 2b16f92 | Native | Reopen | 4785 | 32 | 180 | 2220 | 747 | 7 | 857 |
+| 2b16f92 | Big Diff | Import | 8000 | 58 | invalid | 2957 | 852 | 3 | 520 |
+| 2b16f92 | Big Diff | Reopen | 5806 | 43 | 132 | 2022 | 877 | 4 | 499 |
+| 2b16f92 repeat | Big Diff | Import | 6257 | 48 | 153 | 2587 | 858 | 3 | 503 |
+| 2b16f92 repeat | Big Diff | Reopen | 4518 | 34 | 204 | 1627 | 888 | 3 | 375 |
+
+The first Big Diff import returned an impossible 3507% CPU reading on a four-core machine. The repeat above includes both modes. The longest observed stalls and aggregate busy time fell in both runs. Peak CPU on Big Diff reopen varied and exceeded baseline in the repeat. Native took longer. These shared-host samples cannot establish a fixed CPU ceiling. The cancellation test at 2b16f92 measured 12.5 ms for Native. Big Diff cancellation still needs a separate measurement.
