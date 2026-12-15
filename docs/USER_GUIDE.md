@@ -97,3 +97,5 @@ Only matching Native data supports these edits. The editor checks the party size
 In **All Kingdoms → Relations** or **Diplomacy**, read the selected side first and the other side second. Truce and provocation counters are in days. A question mark means unavailable. **Declare war…** explains the affected systems and leaves the save unchanged. Use the game to declare war.
 
 Follow **All Kingdoms → Nobles → a lord → a named fief**. Select an owner to return to their details. **Back** restores the earlier search, filters and selection. A field party is shown separately when the linked party contains its lord. Garrison counts exclude prisoners. Parentheses show wounded members already included in the headcount. A question mark indicates missing or inconsistent evidence. Unassigned and unknown owners have separate filters.
+
+**Territories → Transfer…** lets you look up a prospective owner and review linked villages. The list includes the player and does not certify eligibility. Selecting the current owner shows that nothing changes. Complete transfers in game. The preview changes neither ownership nor garrison.

@@ -72,6 +72,15 @@ test("Kingdom management is read-only, resolver-backed, navigable and safe on in
     const territory = page.locator('[data-show="kingdomTerritoriesActive"]');
     assert.equal(await territory.locator('[data-text="selectedKingdomTerritory.name"]').innerText(), name);
     assert.match(await territory.locator('[data-text="selectedKingdomTerritory.strengthLabel"]').innerText(), /troops.*wounded/);
+    await territory.locator("[data-on-click=reviewTransfer]").click();
+    const review = page.locator("#transfer-review");
+    await review.locator("input").fill("Harlaus");
+    assert.match(await review.innerText(), /Already the owner/);
+    await review.locator("input").fill("Player");
+    assert.match(await review.innerText(), /Preview only/);
+    assert.doesNotMatch(await review.locator("p").innerText(), /—/);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#undo-action").isDisabled(), true);
     await territory.locator(".relationship-grid-row").filter({has:page.locator("[data-on-click=kingdomSelectTerritory]").getByText(name, {exact:true})}).locator("[data-on-click=kingdomOpenTerritoryOwner]").click();
     assert.match(await noble.locator('[data-text="selectedNobilityRow.name"]').innerText(), /Harlaus/);
     const back = page.locator("[data-on-click=kingdomBack]");

@@ -24,3 +24,15 @@ test("field party must contain its lord and cannot also be a garrison", () => {
   fief.strength = null;
   assert.equal(result().garrisons,null);
 });
+
+import { transferReview } from "../src/js/game/actions/transfer-review.js";
+test("transfer review separates unassigned, unresolved and unchanged owners without touching villages", () => {
+  const castle = { index: 5, ownerIndex: null, unassigned: true };
+  const village = Object.freeze({ name: "Village", kind: "village", boundCenterIndex: 5, ownerIndex: 30 });
+  const review = () => transferReview(castle, { index: 0 }, [village]);
+  assert.deepEqual(review(), { villages: ["Village"], reason: "blocked" });
+  castle.unassigned = false;
+  assert.equal(review().reason, "unknown");
+  castle.ownerIndex = 0;
+  assert.equal(review().reason, "same");
+});

@@ -1,3 +1,4 @@
+import { openTransferReview } from "./game/actions/transfer-review.js";
 import { partyStrength, nobleForces } from "./game/resolvers/forces.js";
 import { openRosterDialog } from "./game/actions/roster-dialog.js";
 import { createAddItemDialog } from "./game/items/add-dialog.js";
@@ -367,6 +368,13 @@ mount({
       else if (Number.isInteger(index)) openCharacterManagementAt(index); },
     kingdomOpenSelectedTerritoryRaw() { const row = store.get("selectedKingdomTerritory"); if (row) openPlayerRawRecord("parties", row.index); },
     kingdomSelectedChanged({ element }) { const id = element.value; if (!store.get("kingdomRows").some((row) => row.id === id)) return; store.set("kingdomSelectedId", id); refreshKingdomManagementViewModel(); },
+    reviewTransfer() {
+      openTransferReview({
+        center: store.get("selectedKingdomTerritory"), nobles: store.get("nobilityRows"),
+        territories: store.get("kingdomTerritoryRows"), playerName: store.get("playerName"),
+        t: key => translate("transfer." + key, uiLocale),
+      });
+    },
     inspectWar({ scope }) {
       const row = scope.row;
       const dialog = document.querySelector("#war-dialog");
@@ -2683,6 +2691,15 @@ function editRoster(promote) {
       store.set("armyActionMessage", translate("roster.done", uiLocale));
       refreshPlayerViewModel();
     },
+  });
+}
+
+for (const dialog of document.querySelectorAll("#add-item-dialog, #roster-dialog, #transfer-review")) {
+  dialog.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !event.isComposing) {
+      event.preventDefault();
+      dialog.close();
+    }
   });
 }
 

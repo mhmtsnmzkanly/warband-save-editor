@@ -1,3 +1,5 @@
+**2026-12-15** Transfer review covers linked villages, same owner, player, unassigned and unresolved owner. Fixed Escape handling after a search retained the open modal. The new run passed 7/7 in 32.07 s. No ownership write. See OE-01.
+
 **2026-12-15** Harlaus → Praven → owner → Back restored the selected fief, search and kingdom detail tab. Corrected a hidden owner button after the first route test failed. Force, navigation and translation tests passed together 6/6 in 22.01 s.
 
 **2026-12-15** Directional diplomacy timers and blocked declaration review passed with kingdom resolver, offline UI and translation checks (18/18 in 42.82 s). See OE-01.
