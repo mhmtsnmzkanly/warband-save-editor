@@ -99,6 +99,7 @@ function beginSaveSelection() {
 let saveReadRequestGeneration = 0;
 let activeParseGeneration = 0;
 let exportInProgress = false;
+let activeExportController = null;
 let editorSession = null;
 let validationIssues = [];
 let selectedRecordPath = null;
@@ -850,6 +851,7 @@ async function analyzeModuleFiles(texts, { metadataText = null, generation = ++m
 }
 let replacementController = null;
 function beginModuleAnalysisRequest() {
+  activeExportController?.abort();
   replacementController?.abort();
   moduleAnalysisAbortController?.abort();
   return ++moduleAnalysisGeneration;
@@ -3814,6 +3816,7 @@ async function exportSave({ localOnly = false } = {}) {
   const sourceModule = activeModule;
   const sourceGeneration = saveSelectionGeneration;
   const exportController = new AbortController();
+  activeExportController = exportController;
   const signal = exportController.signal;
   const selection = saveTasks.signal;
   const abortExport = () => exportController.abort();
@@ -3868,6 +3871,7 @@ async function exportSave({ localOnly = false } = {}) {
   finally {
     progress.finish();
     selection.removeEventListener("abort", abortExport);
+    activeExportController = null;
     exportInProgress = false;
     if (editorSession === sourceSession) refreshInspector();
     updateEditorControls();

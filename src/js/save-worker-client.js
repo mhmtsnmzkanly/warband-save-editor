@@ -1,6 +1,12 @@
+import { createWorkerQueue } from "./worker-queue.js";
 import workerSource from "virtual:warbender-save-worker";
 
+const scheduleWorker = createWorkerQueue();
 function runWorkerTask(task, bytes = null, signal = null, extraTransfers = [], onProgress) {
+  return scheduleWorker(() => startWorker(task, bytes, signal, extraTransfers, onProgress), signal);
+}
+
+function startWorker(task, bytes, signal, extraTransfers, onProgress) {
   const objectUrl = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
   const worker = new Worker(objectUrl);
   return new Promise((resolve, reject) => {
