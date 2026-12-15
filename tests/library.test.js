@@ -78,6 +78,17 @@ test("v2 Native migration survives interruption and failed writes, then shares o
         other !== record.moduleId, labeled === renamed, (await lib.listModules()).length,
         (await lib.getSaveRecord("c")).moduleId === record.moduleId];
     }), [1, 2, true, true, 3, true]);
+    assert.deepEqual(await page.evaluate(async () => {
+      const original = (await lib.getSaveRecord("b")).moduleId;
+      const replacement = (await lib.listModules()).find(row => row.id !== original).id;
+      let rejected = false;
+      try { await lib.changeModuleBindings({ previousId: original, targetId: null, saveIds: ["b"], remove: true }); }
+      catch { rejected = true; }
+      await lib.changeModuleBindings({ previousId: original, targetId: replacement, saveIds: ["b"] });
+      await lib.changeModuleBindings({ previousId: original, targetId: null, saveIds: ["c"], remove: true });
+      return [rejected, (await lib.getSaveRecord("b")).moduleId === replacement, (await lib.getSaveRecord("c")).moduleId,
+        (await rows("module-assets")).length];
+    }), [true, true, null, 2]);
   } finally { await browser.close(); }
 });
 
@@ -124,6 +135,29 @@ test("one standalone module survives a browser restart and serves two offline sa
     await page.locator("#saved-game-list article").filter({ hasText: "B.sav" }).getByText("Original").click();
     await page.locator(".statusbar").getByText(/Save parsed/).waitFor();
     assert.equal(await page.locator('h1[data-text="fileName"]').textContent(), "B.sav");
+    await page.locator("#save-version-select").selectOption("library");
+    await page.locator("#manage-modules").click();
+    await page.locator("#module-dialog[open]").waitFor();
+    assert.equal(await page.locator("#module-linked li").count(), 2);
+    assert.equal(await page.locator("#module-confirm").isDisabled(), true);
+    await page.locator("#module-cancel").click();
+    const first = page.locator("#saved-game-list article").filter({ hasText: "A.sav" });
+    await first.getByText("Change module").click();
+    await page.locator("#module-target").selectOption("none");
+    await page.locator("#module-confirm").click();
+    await page.locator(".statusbar").getByText("Module bindings updated.").waitFor();
+    await page.waitForFunction(() => !document.querySelector("#module-confirm").disabled);
+    assert.doesNotMatch(await first.innerText(), new RegExp(id.slice(0, 12)));
+    await first.getByText("Change module").click();
+    await page.locator("#module-target").selectOption(id);
+    await page.locator("#module-confirm").click();
+    await first.getByText(new RegExp(id.slice(0, 12))).waitFor();
+    await page.locator("#manage-modules").click();
+    await page.locator("#module-target").selectOption("none");
+    await page.locator("#module-confirm").click();
+    await page.locator("#manage-modules").waitFor({ state: "hidden" });
+    assert.equal(await select.locator("option").count(), 1);
+    assert.equal(await page.locator("#saved-game-list article").count(), 2);
   } finally {
     await context?.close();
     await rm(profile, { recursive: true, force: true });

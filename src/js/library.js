@@ -251,3 +251,36 @@ export function cloneBytes(bytes) {
   const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   return view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength);
 }
+
+// The entries shown at confirmation must still match the rows being changed.
+// A concurrent binding or deletion cancels the entire operation.
+export async function changeModuleBindings({ previousId, targetId, saveIds, remove = false }) {
+  if (previousId === targetId || (remove && !previousId) || (!remove && saveIds.length !== 1)) {
+    throw new Error("Choose a different module version.");
+  }
+  if (targetId) await getModuleFiles(targetId);
+  const db = await openSaveLibrary();
+  const tx = db.transaction([STORE_NAME, modules, contents], "readwrite");
+  const saves = tx.objectStore(STORE_NAME);
+  const info = tx.objectStore(modules);
+  const assets = tx.objectStore(contents);
+  const next = targetId && info.get(targetId);
+  const stored = targetId && assets.count(targetId);
+  const all = saves.getAll();
+  all.onsuccess = () => {
+    if (targetId && (!next.result || !stored.result)) return tx.abort();
+    const ids = new Set(saveIds);
+    const affected = all.result.filter(row => row.moduleId === previousId && (remove || ids.has(row.id)));
+    if (affected.length !== ids.size || affected.some(row => !ids.has(row.id))) return tx.abort();
+    const updatedAt = Date.now();
+    for (const row of affected) {
+      saves.put({ ...row, moduleId: targetId, moduleName: targetId ? next.result.name : "No module selected", updatedAt });
+    }
+    if (targetId) info.put({ ...next.result, lastUsed: updatedAt });
+    if (remove) {
+      info.delete(previousId);
+      assets.delete(previousId);
+    }
+  };
+  return transactionResult(tx);
+}

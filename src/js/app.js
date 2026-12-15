@@ -15,7 +15,7 @@ import { gameEnums } from "./enums.js";
 import { ExtensionRegistry } from "./extensions.js";
 import { createExampleExtension } from "./example-extension.js";
 import { generateWmmxFragments } from "./wmmx-generator.js";
-import { createModulePicker } from "./module-library-ui.js";
+import { createBindingDialog, createModulePicker } from "./module-library-ui.js";
 import { createSaveHistory, createSwitchGuard } from "./save-navigation.js";
 import { applyTextDictionary, translate } from "./i18n.js";
 import { cloneBytes, deleteSaveRecord, getSaveRecord, listSaveRecords, migrateLegacySaves, putSaveRecord, saveModifiedVersion } from "./library.js";
@@ -855,6 +855,19 @@ const modulePicker = createModulePicker({
   },
 });
 
+const openModuleDialog = createBindingDialog({
+  t: key => translate(key, uiLocale),
+  error: showError,
+  async updated() {
+    modulePicker.reset();
+    await modulePicker.refresh();
+    savedRecords = await listSaveRecords();
+    refreshSavedLibraryUI();
+    store.set("status", translate("library.updated", uiLocale));
+  },
+});
+document.querySelector("#manage-modules").addEventListener("click", () => openModuleDialog());
+
 async function stageUploadModuleFiles(files, moduleName = null) {
   if (!files.length) return;
   const generation = beginModuleAnalysisRequest();
@@ -963,6 +976,14 @@ function refreshSavedLibraryUI() {
       const button = document.createElement("button"); button.type = "button"; button.dataset.uiAction = "selectSavedVersion";
       button.dataset.saveId = record.id; button.dataset.saveVersion = version; button.textContent = version === "original" ? "Original" : "Modified";
       versions.append(button);
+    }
+    if (Object.hasOwn(record, "moduleId")) {
+      const binding = document.createElement("button");
+      binding.type = "button";
+      binding.textContent = translate("library.change", uiLocale);
+      binding.addEventListener("click", () => openModuleDialog(record));
+      versions.append(binding);
+      if (record.moduleId) title.textContent += ` · ${record.moduleName} · ${record.moduleId.slice(0, 12)}`;
     }
     const remove = document.createElement("button"); remove.type = "button"; remove.dataset.uiAction = "deleteSavedEntry";
     remove.dataset.saveId = record.id; remove.textContent = translate("panel.removeSave"); remove.title = translate("panel.removeSaveHint");

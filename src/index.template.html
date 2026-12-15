@@ -126,6 +126,7 @@
             </div>
             <div class="upload-actions">
               <p id="upload-module-name" class="upload-file-status" data-i18n="panel.noUploadModule">No module files selected.</p>
+              <button id="manage-modules" type="button" hidden data-i18n="library.manage">Manage modules</button>
               <button id="store-module" type="button" disabled data-i18n="library.store">Save module</button>
             </div>
             <h2 data-i18n="library.saves">Saves</h2>
@@ -592,6 +593,24 @@
       <div id="inspector-window-list" class="tool-list"></div>
     </dialog>
   </template>
+  <dialog id="module-dialog" class="tool-dialog save-delete-dialog" aria-labelledby="module-dialog-title">
+    <form>
+      <h2 id="module-dialog-title"></h2>
+      <div class="module-library">
+        <label for="module-source" data-i18n="library.version">Module version</label>
+        <select id="module-source"></select>
+        <strong data-i18n="library.linked">Linked saves</strong>
+        <ul id="module-linked"></ul>
+        <label for="module-target" data-i18n="library.target">New binding for these saves</label>
+        <select id="module-target" required></select>
+        <p id="module-note" role="status"></p>
+      </div>
+      <div class="save-delete-actions">
+        <button type="button" id="module-cancel" data-i18n="switch.cancel" autofocus>Cancel</button>
+        <button type="submit" id="module-confirm"></button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="switch-dialog" class="tool-dialog save-delete-dialog" aria-labelledby="switch-title" aria-describedby="switch-help">
     <form method="dialog">
       <div class="tool-dialog-heading"><div>

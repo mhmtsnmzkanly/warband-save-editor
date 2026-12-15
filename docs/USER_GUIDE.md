@@ -68,3 +68,6 @@ Use Export Save to keep a separate file outside the browser.
 In **Modules**, select the folder or required files. Add matching WMMX metadata if needed, then choose **Save module**. This works before selecting any save.
 Choose the stored version by name and the short content ID when adding each save. The most recently used version is marked as a suggestion. Check the exact version yourself. **Inspect without a module** leaves the save unbound.
 Use the same browser profile and storage location when reopening the standalone HTML. A different browser or cleared storage requires importing the files again.
+
+**Change module** on a saved game changes its binding without altering either save file.
+**Manage modules** lists the saves using the selected version before removal. Choose a replacement for all listed saves or explicitly select **Inspect without a module**. Cancel keeps every link intact. To remove a missing binding, use **Change module** beside the affected save.

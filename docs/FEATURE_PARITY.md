@@ -102,6 +102,7 @@ Test names below omit the tests/ prefix and .test.js suffix. A listed suite iden
 | Screen and information | Source | Actions and write conditions | Tests |
 |---|---|---|---|
 | Library, header and versions | IndexedDB v3, shared module content, save header | Add, remove, reopen, save verified copy on switch, discard or cancel | browser, library |
+| Module library | IndexedDB module metadata and verified files | Store, select, rebind, detach and remove after reviewing linked saves | library |
 | Player character and development | Player troop, profile | Preview and edit supported fields after identity checks | player-ui, game-actions |
 | Inventory and equipment | Troop slots, module catalog | Search, replace compatible items in verified slots | inventory-actions-browser, item-catalog |
 | Army and wounds | Party stacks | Edit existing eligible counts within limits | party-management-ui, party-stack-actions |
